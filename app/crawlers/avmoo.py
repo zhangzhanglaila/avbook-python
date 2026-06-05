@@ -9,7 +9,7 @@ from app.models import AvmooMovie, AvmooStar, AvmooDirector, AvmooStudio, AvmooL
 class AvmooCrawler(BaseCrawler):
     def __init__(self):
         super().__init__()
-        self.host = "avmoo.shop"
+        self.host = os.getenv("AVMOO_HOST", "avmoo.shop")
         self.base_url = f"https://{self.host}/cn/"
         self.log = []
 
