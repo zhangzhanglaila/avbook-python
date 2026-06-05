@@ -1,0 +1,85 @@
+# AVBook Python
+
+🚀 基于 [AVBook](https://github.com/guyueyingmu/avbook) 的 Python 重构版本
+
+## 功能介绍
+
+- 🎬 **多源数据爬取**：支持从 AVMOO、JavBus、JAVLibrary 三个网站抓取数据
+- 🔍 **搜索筛选**：按番号、标题搜索，支持高清/字幕/收藏/已拥有等多维筛选
+- 🧲 **磁力链接聚合**：自动从 JavBus 抓取磁力链接，支持高清/字幕标记
+- ⭐ **评分数据**：集成 JAVLibrary 用户评分、收藏/观看/拥有人数
+- 👩 **女优浏览**：女优列表，按作品数量排序
+- 🏷️ **类型分类**：按类型标签浏览影片
+- 📊 **爬虫管理**：Web 页面一键爬取，实时查看进度
+- 🔄 **增量更新**：支持增量爬取，避免重复抓取
+
+## 为什么用 Python 重写？
+
+| 优势 | 说明 |
+|---|---|
+| 🚀 原生异步 | httpx async/await，爬取效率更高 |
+| 📦 代码精简 | 1300 行 vs 原版 37000 行 |
+| 💻 跨平台 | Windows / Linux / macOS 直接运行 |
+| 🐍 无需 PHP | 不需要 Laragon、Nginx、PHP 环境 |
+| 🖥️ Web 管理 | 页面点击按钮即可爬取，不用输命令 |
+| 📖 API 文档 | FastAPI 自带 /docs，方便二次开发 |
+
+## 与原版 (PHP) 的区别
+
+| 对比项 | PHP 版 (原版) | Python 版 (本项目) |
+|---|---|---|
+| 语言 | PHP 7.2 | Python 3.10+ |
+| 后端框架 | Laravel 5.8 | FastAPI |
+| 数据库 ORM | Eloquent | SQLAlchemy |
+| 爬虫库 | GuzzleHttp + QueryList | httpx + BeautifulSoup |
+| 异步支持 | 不支持 | 原生 async/await |
+| 前端模板 | Blade | Jinja2 |
+| 部署方式 | Laragon 一键包 (Windows) | pip install (全平台) |
+| 爬虫管理 | 命令行 | 命令行 + Web 页面按钮 |
+| 代码量 | 约 37000 行 | 约 1300 行 |
+
+## 快速开始
+
+```bash
+# 安装依赖
+pip install -r requirements.txt
+
+# 配置
+cp .env.example .env
+# 编辑 .env 填入数据库信息
+
+# 建库建表
+mysql -u root -e "CREATE DATABASE avbook DEFAULT CHARACTER SET utf8mb4;"
+python init_db.py
+
+# 启动
+python run.py
+```
+
+访问 http://localhost:8000
+
+## 爬虫使用
+
+### 方式一：Web 页面
+
+访问 http://localhost:8000/crawler，点击按钮即可爬取。
+
+### 方式二：命令行
+
+```bash
+python -m app.crawlers.cli avmoo --max 10
+python -m app.crawlers.cli javbus --max 10
+python -m app.crawlers.cli javlib --max 5
+```
+
+## 注意事项
+
+- 爬虫需要开启全局 VPN
+- avmoo 有反爬机制，建议使用代理
+- 建议先爬 avmoo，再爬 javbus（javbus 会关联 avmoo 数据）
+
+## 原项目
+
+- 作者：[guyueyingmu](https://github.com/guyueyingmu)
+- 地址：https://github.com/guyueyingmu/avbook
+- 协议：MIT License

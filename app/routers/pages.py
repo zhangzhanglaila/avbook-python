@@ -1,0 +1,138 @@
+from fastapi import APIRouter, Request, Depends, Query
+from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.templating import Jinja2Templates
+from sqlalchemy.orm import Session
+from sqlalchemy import func
+from app.database import get_db
+from app.models import AvmooMovie, AvmooStar, AvmooGenre, JavbusMagnet, JavlibMovie
+
+router = APIRouter()
+templates = Jinja2Templates(directory="app/templates")
+
+
+@router.get("/", response_class=HTMLResponse)
+async def index():
+    return RedirectResponse(url="/censored")
+
+
+@router.get("/censored", response_class=HTMLResponse)
+async def movie_list(
+    request: Request,
+    db: Session = Depends(get_db),
+    page: int = Query(1, ge=1),
+    search: str = Query("", alias="search"),
+    hd: int = Query(0, alias="hd"),
+    sub: int = Query(0, alias="sub"),
+    owned: int = Query(0, alias="owned"),
+    favorite: int = Query(0, alias="favorite"),
+):
+    per_page = 30
+    query = db.query(AvmooMovie)
+
+    if search:
+        query = query.filter(
+            AvmooMovie.censored_id.ilike(f"%{search}%")
+            | AvmooMovie.movie_title.ilike(f"%{search}%")
+        )
+    if hd:
+        query = query.filter(AvmooMovie.have_hd == 1)
+    if sub:
+        query = query.filter(AvmooMovie.have_sub == 1)
+    if owned:
+        query = query.filter(AvmooMovie.owned == 1)
+    if favorite:
+        query = query.filter(AvmooMovie.favorite > 0)
+
+    total = query.count()
+    movies = query.order_by(AvmooMovie.code_10.desc()).offset((page - 1) * per_page).limit(per_page).all()
+    total_pages = (total + per_page - 1) // per_page
+
+    return templates.TemplateResponse("censored.html", {
+        "request": request,
+        "movies": movies,
+        "page": page,
+        "total_pages": total_pages,
+        "total": total,
+        "search": search,
+    })
+
+
+@router.get("/movie", response_class=HTMLResponse)
+async def movie_detail(
+    request: Request,
+    censored_id: str = Query(..., alias="censored_id"),
+    db: Session = Depends(get_db),
+):
+    movie = db.query(AvmooMovie).filter(AvmooMovie.censored_id == censored_id).first()
+    if not movie:
+        return HTMLResponse(content="影片未找到", status_code=404)
+
+    # 获取磁力链接
+    magnets = []
+    javbus = db.query(JavbusMagnet).filter(JavbusMagnet.gid == censored_id).all()
+    magnets = javbus
+
+    # 获取评分
+    javlib = db.query(JavlibMovie).filter(JavlibMovie.censored_id == censored_id).first()
+
+    # 获取类型
+    genres = []
+    if movie.Genre:
+        genre_codes = [g.strip("[]") for g in movie.Genre.split("][") if g.strip("[]")]
+        genres = db.query(AvmooGenre).filter(AvmooGenre.genre_code.in_(genre_codes)).all() if genre_codes else []
+
+    return templates.TemplateResponse("movie.html", {
+        "request": request,
+        "movie": movie,
+        "magnets": magnets,
+        "javlib": javlib,
+        "genres": genres,
+    })
+
+
+@router.get("/actresses", response_class=HTMLResponse)
+async def actresses_list(
+    request: Request,
+    db: Session = Depends(get_db),
+    page: int = Query(1, ge=1),
+):
+    per_page = 30
+    total = db.query(func.count(AvmooStar.code_36)).scalar()
+    stars = db.query(AvmooStar).order_by(AvmooStar.file_num.desc()).offset((page - 1) * per_page).limit(per_page).all()
+    total_pages = (total + per_page - 1) // per_page
+
+    return templates.TemplateResponse("actresses.html", {
+        "request": request,
+        "stars": stars,
+        "page": page,
+        "total_pages": total_pages,
+    })
+
+
+@router.get("/genre", response_class=HTMLResponse)
+async def genre_page(
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    genres = db.query(AvmooGenre).all()
+    return templates.TemplateResponse("genre.html", {
+        "request": request,
+        "genres": genres,
+    })
+
+
+@router.get("/crawler", response_class=HTMLResponse)
+async def crawler_page(
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    stats = {
+        "avmoo_movie": db.query(func.count(AvmooMovie.code_36)).scalar(),
+        "avmoo_star": db.query(func.count(AvmooStar.code_36)).scalar(),
+        "javbus_magnet": db.query(func.count(JavbusMagnet.magnet_xt)).scalar(),
+        "javlib_movie": db.query(func.count(JavlibMovie.code_36)).scalar(),
+    }
+    return templates.TemplateResponse("crawler.html", {
+        "request": request,
+        "stats": stats,
+    })

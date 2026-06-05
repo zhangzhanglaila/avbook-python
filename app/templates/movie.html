@@ -1,0 +1,72 @@
+{% extends "layout.html" %}
+{% block title %}{{ movie.censored_id }} {{ movie.movie_title }}{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-md-9">
+        <a href="https://pics.dmm.co.jp/digital/video/{{ movie.movie_pic_cover }}" target="_blank">
+            <img src="https://pics.dmm.co.jp/digital/video/{{ movie.movie_pic_cover }}"
+                 style="width:100%; max-width:600px;"
+                 onerror="this.src='/static/img/noimage.jpg'">
+        </a>
+    </div>
+    <div class="col-md-3">
+        <h3 style="color:#CC0000;">{{ movie.censored_id }}</h3>
+        <p>{{ movie.movie_title }}</p>
+        <hr>
+
+        {% if movie.release_date %}
+        <p><strong>发行时间:</strong> {{ movie.release_date }}</p>
+        {% endif %}
+        {% if movie.movie_length %}
+        <p><strong>长度:</strong> {{ movie.movie_length }}分钟</p>
+        {% endif %}
+
+        {% if genres %}
+        <p><strong>类别:</strong>
+            {% for genre in genres %}
+            <span class="label label-default">{{ genre.genre_dsce }}</span>
+            {% endfor %}
+        </p>
+        {% endif %}
+
+        <p><strong>磁力搜索:</strong>
+            <a href="https://btsow.pw/search/{{ movie.censored_id }}" target="_blank">{{ movie.censored_id }}</a>
+        </p>
+        <p><strong>JavBus:</strong>
+            <a href="https://www.javbus.life/{{ movie.censored_id }}" target="_blank">{{ movie.censored_id }}</a>
+        </p>
+
+        {% if javlib %}
+        <p><strong>评分:</strong> {{ javlib.score }} ({{ javlib.usersowned }}人拥有)</p>
+        {% endif %}
+    </div>
+</div>
+
+<hr>
+<h4>磁力連結 <span class="glyphicon glyphicon-magnet"></span></h4>
+<table class="table table-condensed table-striped">
+    <thead>
+        <tr>
+            <th>磁力名稱</th>
+            <th style="text-align:center">檔案大小</th>
+            <th style="text-align:center">分享日期</th>
+        </tr>
+    </thead>
+    <tbody>
+        {% for mag in magnets %}
+        <tr>
+            <td>
+                {% if mag.have_hd %}<span class="label label-primary">HD</span>{% endif %}
+                {% if mag.have_sub %}<span class="label label-warning">字幕</span>{% endif %}
+                <a href="magnet:?xt=urn:btih:{{ mag.magnet_xt }}">{{ mag.magnet_name }}</a>
+            </td>
+            <td style="text-align:center">{{ mag.magnet_type }}</td>
+            <td style="text-align:center">{{ mag.magnet_date }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="3" class="text-center">暂无磁力链接</td></tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% endblock %}

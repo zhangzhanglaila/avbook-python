@@ -1,0 +1,47 @@
+{% extends "layout.html" %}
+{% block title %}AVBook 影片列表 - 第{{ page }}页{% endblock %}
+
+{% block content %}
+<h3>影片列表 <small>共 {{ total }} 部，第 {{ page }}/{{ total_pages }} 页</small></h3>
+<hr>
+
+<div class="row">
+    {% for movie in movies %}
+    <div class="col-xs-6 col-md-3 col-lg-2 text-center" style="margin-bottom: 20px;">
+        <a href="/movie?censored_id={{ movie.censored_id }}" class="movie-box">
+            <div class="photo-frame">
+                <img src="https://pics.dmm.co.jp/digital/video/{{ movie.movie_pic_cover }}"
+                     alt="{{ movie.movie_title }}"
+                     style="width:100%; height:auto;"
+                     onerror="this.src='/static/img/noimage.jpg'">
+            </div>
+            <div class="photo-info">
+                <span style="color:#CC0000; font-weight:bold;">{{ movie.censored_id }}</span>
+                <br>
+                <span style="font-size:12px; color:#666;">{{ movie.movie_title[:30] }}{% if movie.movie_title|length > 30 %}...{% endif %}</span>
+            </div>
+        </a>
+    </div>
+    {% endfor %}
+</div>
+
+{% if total_pages > 1 %}
+<nav>
+    <ul class="pagination">
+        {% if page > 1 %}
+        <li><a href="/censored?page={{ page - 1 }}{% if search %}&search={{ search }}{% endif %}">&laquo;</a></li>
+        {% endif %}
+        {% for p in range(1, total_pages + 1) %}
+            {% if p == page %}
+            <li class="active"><span>{{ p }}</span></li>
+            {% elif p <= 5 or p > total_pages - 5 or (p >= page - 2 and p <= page + 2) %}
+            <li><a href="/censored?page={{ p }}{% if search %}&search={{ search }}{% endif %}">{{ p }}</a></li>
+            {% endif %}
+        {% endfor %}
+        {% if page < total_pages %}
+        <li><a href="/censored?page={{ page + 1 }}{% if search %}&search={{ search }}{% endif %}">&raquo;</a></li>
+        {% endif %}
+    </ul>
+</nav>
+{% endif %}
+{% endblock %}

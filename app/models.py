@@ -1,0 +1,132 @@
+from sqlalchemy import Column, String, Integer, Text, DateTime
+from app.database import Base
+
+
+class AvmooMovie(Base):
+    __tablename__ = "avbook_avmoo_movie"
+
+    code_36 = Column(String(6), primary_key=True)
+    code_10 = Column(Integer)
+    censored_id = Column(String(20))
+    movie_title = Column(String(500))
+    movie_pic_cover = Column(String(500))
+    release_date = Column(String(20))
+    movie_length = Column(String(10))
+    Director = Column(String(6))
+    Studio = Column(String(6))
+    Label = Column(String(6))
+    Series = Column(String(6))
+    Genre = Column(Text)
+    JAV_Idols = Column(Text)
+    have_mg = Column(Integer, default=0)
+    have_file = Column(Integer, default=0)
+    have_hd = Column(Integer, default=0)
+    have_sub = Column(Integer, default=0)
+    favorite = Column(Integer, default=0)
+    wanted = Column(Integer, default=0)
+    watched = Column(Integer, default=0)
+    owned = Column(Integer, default=0)
+    visited = Column(Integer, default=0)
+    magnet_date = Column(String(30))
+    sample_dmm = Column(Text)
+    blogjav_img = Column(String(500))
+
+
+class AvmooStar(Base):
+    __tablename__ = "avbook_avmoo_star"
+
+    code_36 = Column(String(6), primary_key=True)
+    code_10 = Column(Integer)
+    star_name = Column(String(100))
+    star_pic = Column(String(500))
+    birthday = Column(String(20))
+    age = Column(String(10))
+    cupsize = Column(String(5))
+    height = Column(String(10))
+    bust = Column(String(10))
+    waist = Column(String(10))
+    hips = Column(String(10))
+    hometown = Column(String(100))
+    hobby = Column(String(200))
+    file_num = Column(Integer, default=0)
+
+
+class AvmooDirector(Base):
+    __tablename__ = "avbook_avmoo_director"
+    code_36 = Column(String(6), primary_key=True)
+    code_10 = Column(Integer)
+    director_name = Column(String(100))
+
+
+class AvmooStudio(Base):
+    __tablename__ = "avbook_avmoo_studio"
+    code_36 = Column(String(6), primary_key=True)
+    code_10 = Column(Integer)
+    studio_name = Column(String(100))
+
+
+class AvmooLabel(Base):
+    __tablename__ = "avbook_avmoo_label"
+    code_36 = Column(String(6), primary_key=True)
+    code_10 = Column(Integer)
+    label_name = Column(String(100))
+
+
+class AvmooSeries(Base):
+    __tablename__ = "avbook_avmoo_series"
+    code_36 = Column(String(6), primary_key=True)
+    code_10 = Column(Integer)
+    series_name = Column(String(100))
+
+
+class AvmooGenre(Base):
+    __tablename__ = "avbook_avmoo_genre"
+    genre_code = Column(String(10), primary_key=True)
+    genre_dsce = Column(String(100))
+
+
+class JavbusMovie(Base):
+    __tablename__ = "avbook_javbus_movie"
+    censored_id = Column(String(20), primary_key=True)
+    gid = Column(String(20))
+    movie_title = Column(String(500))
+    movie_pic_cover = Column(String(500))
+    release_date = Column(String(20))
+    movie_length = Column(String(10))
+    Director = Column(String(100))
+    Studio = Column(String(100))
+    Label = Column(String(100))
+    Series = Column(String(100))
+    avmoo_code_36 = Column(String(6))
+    Similar = Column(Text)
+
+
+class JavbusMagnet(Base):
+    __tablename__ = "avbook_javbus_magnet"
+    magnet_xt = Column(String(100), primary_key=True)
+    gid = Column(String(20), primary_key=True)
+    magnet_name = Column(String(500))
+    magnet_type = Column(String(50))
+    magnet_date = Column(String(30))
+    have_hd = Column(Integer, default=0)
+    have_sub = Column(Integer, default=0)
+    download_status = Column(Integer, default=0)
+
+
+class JavlibMovie(Base):
+    __tablename__ = "avbook_javlib_movie"
+    code_36 = Column(String(6), primary_key=True)
+    censored_id = Column(String(20))
+    movie_title = Column(String(500))
+    movie_pic_cover = Column(String(500))
+    score = Column(String(10))
+    userswanted = Column(Integer, default=0)
+    userswatched = Column(Integer, default=0)
+    usersowned = Column(Integer, default=0)
+    comments = Column(Integer, default=0)
+
+
+class Crawler404(Base):
+    __tablename__ = "avbook_crawler_404"
+    intable_name = Column(String(50), primary_key=True)
+    code_36 = Column(String(6), primary_key=True)

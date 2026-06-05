@@ -1,0 +1,105 @@
+{% extends "layout.html" %}
+{% block title %}爬虫管理{% endblock %}
+
+{% block content %}
+<h3>🕷️ 爬虫管理</h3>
+<hr>
+
+<div class="row" style="margin-bottom: 20px;">
+    <div class="col-md-3">
+        <div class="panel panel-info">
+            <div class="panel-heading">AVMOO 影片</div>
+            <div class="panel-body text-center"><strong>{{ stats.avmoo_movie }}</strong></div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="panel panel-info">
+            <div class="panel-heading">AVMOO 女优</div>
+            <div class="panel-body text-center"><strong>{{ stats.avmoo_star }}</strong></div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="panel panel-success">
+            <div class="panel-heading">磁力链接</div>
+            <div class="panel-body text-center"><strong>{{ stats.javbus_magnet }}</strong></div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="panel panel-warning">
+            <div class="panel-heading">JAVLib 影片</div>
+            <div class="panel-body text-center"><strong>{{ stats.javlib_movie }}</strong></div>
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col-md-4">
+        <div class="panel panel-primary">
+            <div class="panel-heading">AVMOO 爬虫</div>
+            <div class="panel-body">
+                <p>抓取影片信息、女优</p>
+                <div class="input-group" style="margin-bottom:10px;">
+                    <span class="input-group-addon">数量</span>
+                    <input type="number" id="max-avmoo" class="form-control" value="10">
+                </div>
+                <button class="btn btn-primary btn-block" onclick="startCrawler('avmoo')">🚀 开始爬取</button>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="panel panel-success">
+            <div class="panel-heading">JavBus 爬虫</div>
+            <div class="panel-body">
+                <p>抓取磁力链接</p>
+                <div class="input-group" style="margin-bottom:10px;">
+                    <span class="input-group-addon">数量</span>
+                    <input type="number" id="max-javbus" class="form-control" value="10">
+                </div>
+                <button class="btn btn-success btn-block" onclick="startCrawler('javbus')">🚀 开始爬取</button>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="panel panel-warning">
+            <div class="panel-heading">JAVLibrary 爬虫</div>
+            <div class="panel-body">
+                <p>抓取评分数据</p>
+                <div class="input-group" style="margin-bottom:10px;">
+                    <span class="input-group-addon">数量</span>
+                    <input type="number" id="max-javlib" class="form-control" value="5">
+                </div>
+                <button class="btn btn-warning btn-block" onclick="startCrawler('javlib')">🚀 开始爬取</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="panel panel-default" style="margin-top: 20px;">
+    <div class="panel-heading"><strong>📋 运行日志</strong></div>
+    <div class="panel-body">
+        <pre id="log-output" style="max-height: 500px; overflow-y: auto; background: #1e1e1e; color: #d4d4d4; padding: 15px;">等待操作...</pre>
+    </div>
+</div>
+
+<script>
+function startCrawler(type) {
+    var max = document.getElementById('max-' + type).value;
+    if (!confirm('确定要启动 ' + type + ' 爬虫吗？\n数量: ' + max + '\n\n请确保已开启全局 VPN！')) return;
+
+    document.getElementById('log-output').textContent = '正在启动 ' + type + ' 爬虫...';
+
+    fetch('/api/crawler/run?type=' + type + '&max=' + max, { method: 'POST' })
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+        if (data.ok) {
+            document.getElementById('log-output').textContent = data.log;
+        } else {
+            document.getElementById('log-output').textContent = '错误: ' + data.msg;
+        }
+    })
+    .catch(function(e) {
+        document.getElementById('log-output').textContent = '请求失败: ' + e;
+    });
+}
+</script>
+{% endblock %}

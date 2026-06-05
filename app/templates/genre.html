@@ -1,0 +1,17 @@
+{% extends "layout.html" %}
+{% block title %}類別{% endblock %}
+
+{% block content %}
+<h3>類別</h3>
+<hr>
+
+<div class="row">
+    {% for genre in genres %}
+    <div class="col-xs-6 col-md-4 col-lg-3">
+        <a href="/censored?gc={{ genre.genre_code }}" class="btn btn-default btn-block" style="margin-bottom:5px;">
+            {{ genre.genre_dsce }}
+        </a>
+    </div>
+    {% endfor %}
+</div>
+{% endblock %}

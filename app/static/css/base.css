@@ -1,0 +1,56 @@
+body {
+    padding-top: 50px;
+    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+}
+
+.movie-box {
+    display: block;
+    text-decoration: none;
+    color: #333;
+    margin-bottom: 15px;
+}
+
+.movie-box:hover {
+    text-decoration: none;
+    color: #CC0000;
+}
+
+.photo-frame {
+    overflow: hidden;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    margin-bottom: 5px;
+}
+
+.photo-frame img {
+    width: 100%;
+    height: auto;
+    transition: transform 0.3s;
+}
+
+.movie-box:hover .photo-frame img {
+    transform: scale(1.05);
+}
+
+.photo-info {
+    text-align: center;
+    padding: 5px;
+}
+
+.photo-info span {
+    display: block;
+}
+
+.panel-heading {
+    font-weight: bold;
+}
+
+pre {
+    font-family: "Consolas", "Monaco", monospace;
+    font-size: 12px;
+    line-height: 1.4;
+}
+
+.label {
+    margin-right: 3px;
+}
