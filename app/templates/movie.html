@@ -3,11 +3,11 @@
 {% block title %}{{ movie.censored_id }} {{ movie.movie_title }}{% endblock %}
 
 {% block content %}
-<link rel="stylesheet" type="text/css" href="{{ url_for('static', filename='avbook/movie.css') }}">
-<link rel="stylesheet" type="text/css" href="{{ url_for('static', filename='avbook/movie-box.css') }}">
-<link rel="stylesheet" href="{{ url_for('static', filename='avbook/star-rating.min.css') }}" media="all" type="text/css"/>
-<script src="{{ url_for('static', filename='avbook/star-rating.min.js') }}" type="text/javascript"></script>
-<link rel="stylesheet" href="{{ url_for('static', filename='avbook/font-awesome.min.css') }}">
+<link rel="stylesheet" type="text/css" href="/static/avbook/movie.css">
+<link rel="stylesheet" type="text/css" href="/static/avbook/movie-box.css">
+<link rel="stylesheet" href="/static/avbook/star-rating.min.css" media="all" type="text/css"/>
+<script src="/static/avbook/star-rating.min.js" type="text/javascript"></script>
+<link rel="stylesheet" href="/static/avbook/font-awesome.min.css">
 
 <script>
     var censored_id = "{{ movie.censored_id }}";
@@ -43,7 +43,7 @@
                     </tr>
                     <tr>
                         <td height="40" align="center">
-                            <img src="{{ url_for('static', filename='avbook/search_loading.gif') }}" border="0">
+                            <img src="/static/avbook/search_loading.gif" border="0">
                         </td>
                     </tr>
                     </tbody>

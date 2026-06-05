@@ -9,18 +9,18 @@
     <meta name="keywords" content="">
     <meta name="description" content="">
 
-    <link href="{{ url_for('static', filename='avbook/bootstrap.min.css') }}" rel="stylesheet">
-    <link href="{{ url_for('static', filename='avbook/bootstrap-theme.min.css') }}" rel="stylesheet">
-    <link href="{{ url_for('static', filename='avbook/magnific-popup.css') }}" rel="stylesheet">
-    <link rel="stylesheet" type="text/css" href="{{ url_for('static', filename='avbook/base.css') }}">
-    <link rel="stylesheet" type="text/css" href="{{ url_for('static', filename='avbook/nav.overlay.css') }}">
+    <link href="/static/avbook/bootstrap.min.css" rel="stylesheet">
+    <link href="/static/avbook/bootstrap-theme.min.css" rel="stylesheet">
+    <link href="/static/avbook/magnific-popup.css" rel="stylesheet">
+    <link rel="stylesheet" type="text/css" href="/static/avbook/base.css">
+    <link rel="stylesheet" type="text/css" href="/static/avbook/nav.overlay.css">
 
-    <script src="{{ url_for('static', filename='avbook/jquery.min.js') }}"></script>
-    <script src="{{ url_for('static', filename='avbook/bootstrap.min.js') }}"></script>
-    <script src="{{ url_for('static', filename='avbook/jquery.magnific-popup.min.js') }}"></script>
-    <script src="{{ url_for('static', filename='avbook/jquery.cookie.min.js') }}"></script>
-    <script src="{{ url_for('static', filename='avbook/base.js') }}"></script>
-    <script src="{{ url_for('static', filename='avbook/bootstrap-hover-dropdown.js') }}"></script>
+    <script src="/static/avbook/jquery.min.js"></script>
+    <script src="/static/avbook/bootstrap.min.js"></script>
+    <script src="/static/avbook/jquery.magnific-popup.min.js"></script>
+    <script src="/static/avbook/jquery.cookie.min.js"></script>
+    <script src="/static/avbook/base.js"></script>
+    <script src="/static/avbook/bootstrap-hover-dropdown.js"></script>
     <style type="text/css">
         @media screen and (max-width: 1490px) {
             .ad-table { display: none; }
@@ -70,7 +70,7 @@
                     </tr>
                     <tr>
                         <td height="40" align="center">
-                            <img src="{{ url_for('static', filename='avbook/search_loading.gif') }}" border="0">
+                            <img src="/static/avbook/search_loading.gif" border="0">
                         </td>
                     </tr>
                     </tbody>
@@ -114,7 +114,7 @@
         <a id="back" class="btn btn-default" href="javascript:window.history.back()"><span class="glyphicon glyphicon-share-alt flipx"></span></a>
     </div>
 </div>
-<script src="{{ url_for('static', filename='avbook/focus.js') }}"></script>
+<script src="/static/avbook/focus.js"></script>
 
 {% block content %}{% endblock %}
 
@@ -145,10 +145,10 @@
         </div>
     </div>
 </div>
-<script src="{{ url_for('static', filename='avbook/nav.overlay.js') }}"></script>
+<script src="/static/avbook/nav.overlay.js"></script>
 
 {% block endscript %}{% endblock %}
-<script async="" src="{{ url_for('static', filename='avbook/mask.js') }}"></script>
+<script async="" src="/static/avbook/mask.js"></script>
 
 </body>
 </html>
