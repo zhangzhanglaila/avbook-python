@@ -54,6 +54,8 @@ async def movie_list(
         "total_pages": total_pages,
         "total": total,
         "search": search,
+        "title": "",
+        "star": None,
     })
 
 
@@ -81,12 +83,23 @@ async def movie_detail(
         genre_codes = [g.strip("[]") for g in movie.Genre.split("][") if g.strip("[]")]
         genres = db.query(AvmooGenre).filter(AvmooGenre.genre_code.in_(genre_codes)).all() if genre_codes else []
 
+    # 获取同类影片
+    related = []
+    if movie.Genre:
+        genre_codes = [g.strip("[]") for g in movie.Genre.split("][") if g.strip("[]")]
+        if genre_codes:
+            related = db.query(AvmooMovie).filter(
+                AvmooMovie.Genre.ilike(f"%{genre_codes[0]}%"),
+                AvmooMovie.code_36 != movie.code_36
+            ).limit(8).all()
+
     return templates.TemplateResponse("movie.html", {
         "request": request,
         "movie": movie,
         "magnets": magnets,
         "javlib": javlib,
         "genres": genres,
+        "related": related,
     })
 
 

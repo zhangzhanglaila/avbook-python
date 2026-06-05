@@ -1,47 +1,98 @@
 {% extends "layout.html" %}
-{% block title %}AVBook 影片列表 - 第{{ page }}页{% endblock %}
+
+{% block title %}
+{% if title %}{{ title }}{% else %}AvBook 影片資料庫{% endif %} - 第{{ page }}页
+{% endblock %}
 
 {% block content %}
-<h3>影片列表 <small>共 {{ total }} 部，第 {{ page }}/{{ total_pages }} 页</small></h3>
-<hr>
+<script src="{{ url_for('static', filename='avbook/focus.js') }}"></script>
+<link rel="stylesheet" type="text/css" href="{{ url_for('static', filename='avbook/main.css') }}">
+<script src="{{ url_for('static', filename='avbook/jquery.masonry.min.js') }}"></script>
 
-<div class="row">
-    {% for movie in movies %}
-    <div class="col-xs-6 col-md-3 col-lg-2 text-center" style="margin-bottom: 20px;">
-        <a href="/movie?censored_id={{ movie.censored_id }}" class="movie-box">
-            <div class="photo-frame">
-                <img src="https://pics.dmm.co.jp/digital/video/{{ movie.movie_pic_cover }}"
-                     alt="{{ movie.movie_title }}"
-                     style="width:100%; height:auto;"
-                     onerror="this.src='/static/img/noimage.jpg'">
+<div class="container-fluid">
+    <div class="row">
+        <div id="waterfall" class="masonry" style="position: relative;">
+
+            {% if star %}
+            <div class="item masonry-brick">
+                <div class="avatar-box">
+                    <div class="photo-frame">
+                        <img class="star_pic" src="https://jp.netcdn.space/mono/actjpgs/{{ star.star_pic }}" title="{{ star.star_name }}">
+                    </div>
+                    <div class="photo-info">
+                        <span class="pb10">{{ star.star_name }}</span>
+                        {% if star.birthday %}<p>生日: {{ star.birthday }}</p>{% endif %}
+                        {% if star.age %}<p>年龄: {{ star.age }}</p>{% endif %}
+                        {% if star.height %}<p>身高: {{ star.height }}cm</p>{% endif %}
+                        {% if star.cupsize %}<p>罩杯: {{ star.cupsize }}</p>{% endif %}
+                        {% if star.bust %}<p>胸围: {{ star.bust }}cm</p>{% endif %}
+                        {% if star.waist %}<p>腰围: {{ star.waist }}cm</p>{% endif %}
+                        {% if star.hips %}<p>臀围: {{ star.hips }}cm</p>{% endif %}
+                        {% if star.hometown %}<p>出生地: {{ star.hometown }}</p>{% endif %}
+                        {% if star.hobby %}<p>爱好: {{ star.hobby }}</p>{% endif %}
+                    </div>
+                </div>
             </div>
-            <div class="photo-info">
-                <span style="color:#CC0000; font-weight:bold;">{{ movie.censored_id }}</span>
-                <br>
-                <span style="font-size:12px; color:#666;">{{ movie.movie_title[:30] }}{% if movie.movie_title|length > 30 %}...{% endif %}</span>
+            {% endif %}
+
+            {% for movie in movies %}
+            <div class="item masonry-brick">
+                <a class="movie-box" target="_blank" href="/movie?censored_id={{ movie.censored_id }}&id={{ movie.code_36 }}">
+                    <div class="photo-frame">
+                        <img class="blur0 imgjumpnull"
+                             src="https://pics.dmm.co.jp/digital/video/{{ movie.movie_pic_cover | replace('pl.jpg', 'ps.jpg') }}"
+                             title="{{ movie.movie_title }}">
+                    </div>
+                    <div class="photo-info">
+                        <span title="{{ movie.movie_title }}">
+                            {{ movie.movie_title | replace(movie.censored_id, '') | truncate(20) }}
+                            <br>
+                            <div class="item-tag">
+                                {% if movie.have_hd %}<span class="btn btn-mini-new btn-primary disabled">高清</span>{% endif %}
+                                {% if movie.have_sub %}<span class="btn btn-mini-new btn-warning disabled">字幕</span>{% endif %}
+                                {% if movie.owned %}<span class="btn btn-mini-new btn-success disabled">已拥有</span>{% endif %}
+                                {% if movie.favorite %}<span class="btn btn-mini-new btn-danger disabled">已收藏</span>{% endif %}
+                            </div>
+                            <date>{{ movie.censored_id }}</date>
+                            <date>{{ movie.release_date }}</date>
+                        </span>
+                    </div>
+                </a>
             </div>
-        </a>
+            {% endfor %}
+        </div>
     </div>
-    {% endfor %}
 </div>
 
-{% if total_pages > 1 %}
-<nav>
-    <ul class="pagination">
+<script language="JavaScript">
+    (function ($) {
+        $('#waterfall').masonry({
+            itemSelector: ".item",
+            isAnimated: false,
+            isFitWidth: true
+        });
+    })(jQuery);
+</script>
+
+<div class="text-center hidden-xs">
+    <ul class="pagination pagination-lg">
         {% if page > 1 %}
-        <li><a href="/censored?page={{ page - 1 }}{% if search %}&search={{ search }}{% endif %}">&laquo;</a></li>
+        <li><a href="/censored?page={{ page - 1 }}{% if search %}&search={{ search }}{% endif %}" rel="prev">上一頁</a></li>
         {% endif %}
+
         {% for p in range(1, total_pages + 1) %}
             {% if p == page %}
             <li class="active"><span>{{ p }}</span></li>
-            {% elif p <= 5 or p > total_pages - 5 or (p >= page - 2 and p <= page + 2) %}
+            {% elif p <= 3 or p > total_pages - 3 or (p >= page - 2 and p <= page + 2) %}
             <li><a href="/censored?page={{ p }}{% if search %}&search={{ search }}{% endif %}">{{ p }}</a></li>
             {% endif %}
         {% endfor %}
+
         {% if page < total_pages %}
-        <li><a href="/censored?page={{ page + 1 }}{% if search %}&search={{ search }}{% endif %}">&raquo;</a></li>
+        <li><a href="/censored?page={{ page + 1 }}{% if search %}&search={{ search }}{% endif %}" rel="next">下一頁</a></li>
         {% endif %}
     </ul>
-</nav>
-{% endif %}
+    <br>
+    總數：{{ total }}<br><br>
+</div>
 {% endblock %}

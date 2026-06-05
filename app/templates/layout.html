@@ -1,43 +1,154 @@
 <!DOCTYPE html>
 <html>
 <head>
-    <meta charset="UTF-8">
+    <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="renderer" content="webkit">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>{% block title %}AVBook Python{% endblock %}</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@3.4.1/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link href="/static/css/base.css" rel="stylesheet">
-    <script src="https://cdn.jsdelivr.net/npm/jquery@3.6.0/dist/jquery.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@3.4.1/dist/js/bootstrap.min.js"></script>
+    <title>{% block title %}AVBook{% endblock %}</title>
+    <meta name="keywords" content="">
+    <meta name="description" content="">
+
+    <link href="{{ url_for('static', filename='avbook/bootstrap.min.css') }}" rel="stylesheet">
+    <link href="{{ url_for('static', filename='avbook/bootstrap-theme.min.css') }}" rel="stylesheet">
+    <link href="{{ url_for('static', filename='avbook/magnific-popup.css') }}" rel="stylesheet">
+    <link rel="stylesheet" type="text/css" href="{{ url_for('static', filename='avbook/base.css') }}">
+    <link rel="stylesheet" type="text/css" href="{{ url_for('static', filename='avbook/nav.overlay.css') }}">
+
+    <script src="{{ url_for('static', filename='avbook/jquery.min.js') }}"></script>
+    <script src="{{ url_for('static', filename='avbook/bootstrap.min.js') }}"></script>
+    <script src="{{ url_for('static', filename='avbook/jquery.magnific-popup.min.js') }}"></script>
+    <script src="{{ url_for('static', filename='avbook/jquery.cookie.min.js') }}"></script>
+    <script src="{{ url_for('static', filename='avbook/base.js') }}"></script>
+    <script src="{{ url_for('static', filename='avbook/bootstrap-hover-dropdown.js') }}"></script>
+    <style type="text/css">
+        @media screen and (max-width: 1490px) {
+            .ad-table { display: none; }
+        }
+        @media screen and (min-width: 1490px) {
+            .ad-list { display: none; }
+        }
+        @media screen and (max-width: 767px) {
+            .navbar-default {
+                background-color: #ff9900;
+                background-image: none;
+            }
+        }
+    </style>
 </head>
+
 <body>
-    <nav class="navbar navbar-default navbar-fixed-top">
-        <div class="container-fluid">
-            <div class="navbar-header">
-                <a class="navbar-brand" href="/">AVBook Python</a>
+
+<script language="JavaScript">
+    var mod = 0;
+    var lang = 'zh';
+    var info = '搜尋 識別碼, 影片, 演員';
+
+    function searchs(obj) {
+        var searchinput = $("#" + obj);
+        if (searchinput.val() == '') {
+            $('#magnet-url-post').trigger("click");
+            return false;
+        } else {
+            $('#search-loading').show();
+            window.location.href = "/censored?&search=" + encodeURIComponent($.trim(searchinput.val()));
+        }
+    }
+</script>
+
+<div id="search-loading">
+    <table class="search-loading-box" border="0" cellpadding="0" cellspacing="0">
+        <tbody>
+        <tr>
+            <td align="center">
+                <table height="80" width="100%" border="0" cellpadding="0" cellspacing="0">
+                    <tbody>
+                    <tr>
+                        <td height="40" align="center">
+                            <div class="search-loading-text">搜尋中...</div>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td height="40" align="center">
+                            <img src="{{ url_for('static', filename='avbook/search_loading.gif') }}" border="0">
+                        </td>
+                    </tr>
+                    </tbody>
+                </table>
+            </td>
+        </tr>
+        </tbody>
+    </table>
+</div>
+
+<!-- Modal Search -->
+<div id="searchModal" class="modal fade" tabindex="-1" role="dialog">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <a href="/#searchModal" class="hide" data-toggle="modal">
+                    <button class="btn" id="magnet-url-post" type="button"></button>
+                </a>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">×</span></button>
+                <h4 class="modal-title">請輸入搜尋內容！</h4>
             </div>
-            <div class="collapse navbar-collapse">
-                <ul class="nav navbar-nav">
-                    <li><a href="/censored">有碼</a></li>
-                    <li><a href="/genre">類別</a></li>
-                    <li><a href="/actresses">女優</a></li>
-                    <li><a href="/crawler">爬虫</a></li>
-                </ul>
-                <form class="navbar-form navbar-left" action="/censored" method="get">
-                    <div class="input-group">
-                        <input type="text" name="search" class="form-control" placeholder="搜尋 番號, 影片">
-                        <span class="input-group-btn">
-                            <button class="btn btn-default" type="submit">搜尋</button>
-                        </span>
-                    </div>
-                </form>
+            <div class="modal-body">
+                <p>您沒有輸入搜尋內容，請輸入您要搜尋的內容！</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-default" data-dismiss="modal">Close</button>
             </div>
         </div>
-    </nav>
-
-    <div class="container" style="padding-top: 60px;">
-        {% block content %}{% endblock %}
     </div>
+</div>
 
-    {% block scripts %}{% endblock %}
+{% include 'layout_header.html' %}
+
+<div class="row visible-xs-inline footer-bar">
+    <div class="col-xs-3 text-center">
+        <a id="menu" class="btn btn-default trigger-overlay"><span class="glyphicon glyphicon-align-justify"></span></a>
+    </div>
+    <div class="col-xs-3 text-center"></div>
+    <div class="col-xs-3 text-center"></div>
+    <div class="col-xs-3 text-center">
+        <a id="back" class="btn btn-default" href="javascript:window.history.back()"><span class="glyphicon glyphicon-share-alt flipx"></span></a>
+    </div>
+</div>
+<script src="{{ url_for('static', filename='avbook/focus.js') }}"></script>
+
+{% block content %}{% endblock %}
+
+<footer class="footer hidden-xs" style="display: none;">
+    <div class="container-fluid">
+        <p>AVBook Python - 基于 AVBook 的 Python 重构版本</p>
+    </div>
+</footer>
+<div class="visible-xs-block footer-bar-placeholder"></div>
+
+<!-- Mobile overlay menu -->
+<div class="overlay overlay-contentscale">
+    <div class="row">
+        <div class="col-xs-12 text-center ptb20">
+            <div class="input-group col-xs-offset-2 col-xs-8">
+                <input id="search-input-mobile" type="text" class="form-control" placeholder="搜尋 識別碼, 影片, 演員">
+                <span class="input-group-btn">
+                    <button class="btn btn-default" type="submit" onclick="searchs('search-input-mobile')">搜尋</button>
+                </span>
+            </div>
+        </div>
+        <div class="col-xs-6 text-center"><a href="/censored">有碼</a></div>
+        <div class="col-xs-6 text-center"><a href="/genre">類別</a></div>
+        <div class="col-xs-6 text-center"><a href="/actresses">女優</a></div>
+        <div class="col-xs-6 text-center"><a href="/crawler">爬虫</a></div>
+        <div class="col-xs-12 text-center overlay-close">
+            <i class="glyphicon glyphicon-remove"></i>
+        </div>
+    </div>
+</div>
+<script src="{{ url_for('static', filename='avbook/nav.overlay.js') }}"></script>
+
+{% block endscript %}{% endblock %}
+<script async="" src="{{ url_for('static', filename='avbook/mask.js') }}"></script>
+
 </body>
 </html>
