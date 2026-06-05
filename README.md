@@ -190,6 +190,14 @@ copy .env.example .env
 
 3. 点击 **Apply & restart**，等 Docker 重启后重新执行 `docker-compose up -d`
 
+## 当前爬虫状态
+
+| 爬虫 | 状态 | 说明 |
+|---|---|---|
+| AVMOO | ✅ 正常 | 域名已更新为 avmoo.shop，ID 格式变为 16 位十六进制 |
+| JavBus | ⚠️ 待修复 | 域名频繁变更，有反爬验证，正在适配中 |
+| JAVLibrary | ⚠️ 待修复 | 返回 403 Forbidden，需要添加 Cookie 或浏览器模拟 |
+
 ## 注意事项
 
 - 爬虫需要开启全局 VPN
