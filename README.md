@@ -47,6 +47,10 @@
 git clone https://github.com/zhangzhanglaila/avbook-python.git
 cd avbook-python
 
+# 创建配置文件
+cp .env.example .env
+# 编辑 .env，设置 DB_PASSWORD=你的密码（必填）
+
 # 一键启动
 docker-compose up -d
 ```
