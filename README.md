@@ -34,11 +34,26 @@
 | 爬虫库 | GuzzleHttp + QueryList | httpx + BeautifulSoup |
 | 异步支持 | 不支持 | 原生 async/await |
 | 前端模板 | Blade | Jinja2 |
-| 部署方式 | Laragon 一键包 (Windows) | pip install (全平台) |
+| 部署方式 | Laragon 一键包 (Windows) | Docker / pip install (全平台) |
 | 爬虫管理 | 命令行 | 命令行 + Web 页面按钮 |
 | 代码量 | 约 37000 行 | 约 1300 行 |
 
 ## 快速开始
+
+### 方式一：Docker（推荐）
+
+```bash
+# 克隆项目
+git clone https://github.com/zhangzhanglaila/avbook-python.git
+cd avbook-python
+
+# 一键启动
+docker-compose up -d
+```
+
+访问 http://localhost:8000
+
+### 方式二：手动部署
 
 ```bash
 # 安装依赖
