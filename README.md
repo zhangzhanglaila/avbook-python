@@ -42,16 +42,33 @@
 
 ### 方式一：Docker（推荐）
 
+#### Windows 用户
+
+1. 先打开 Docker Desktop，等启动完成（状态栏显示 Docker is running）
+2. 打开 CMD 或 PowerShell，执行以下命令：
+
 ```bash
-# 克隆项目
 git clone https://github.com/zhangzhanglaila/avbook-python.git
 cd avbook-python
 
 # 创建配置文件
+copy .env.example .env
+# 用记事本打开 .env，设置 DB_PASSWORD=你的密码（必填）
+notepad .env
+
+# 启动
+docker-compose up -d
+```
+
+#### Linux / macOS 用户
+
+```bash
+git clone https://github.com/zhangzhanglaila/avbook-python.git
+cd avbook-python
+
 cp .env.example .env
 # 编辑 .env，设置 DB_PASSWORD=你的密码（必填）
 
-# 一键启动
 docker-compose up -d
 ```
 
