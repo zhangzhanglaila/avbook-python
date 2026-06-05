@@ -85,6 +85,26 @@ docker-compose up -d
 
 访问 http://localhost:8000
 
+#### 日常启动（已部署过）
+
+1. 打开 Docker Desktop，等状态栏显示 Docker is running
+2. 打开 CMD 或 PowerShell：
+
+```bash
+cd D:\avbook-python
+docker-compose up -d
+```
+
+#### 常用命令
+
+| 操作 | 命令 |
+|---|---|
+| 启动 | `docker-compose up -d` |
+| 停止 | `docker-compose down` |
+| 查看日志 | `docker-compose logs -f` |
+| 重启 | `docker-compose restart` |
+| 爬虫 | `docker exec avbook-python-app-1 python -m app.crawlers.cli avmoo --max 10` |
+
 ### 方式二：手动部署
 
 ```bash
