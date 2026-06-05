@@ -25,7 +25,7 @@ class BaseCrawler:
             "verify": False,
         }
         if self.proxy:
-            kwargs["proxy"] = self.proxy
+            kwargs["proxies"] = self.proxy
         return httpx.AsyncClient(**kwargs)
 
     async def fetch(self, url: str) -> str:

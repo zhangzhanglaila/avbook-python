@@ -3,10 +3,13 @@ services:
     build: .
     ports:
       - "8000:8000"
-    env_file:
-      - .env
     environment:
       - DB_HOST=mysql
+      - DB_PORT=3306
+      - DB_USER=root
+      - DB_PASSWORD=avbook123
+      - DB_NAME=avbook
+      - HTTP_PROXY=http://host.docker.internal:7897
     depends_on:
       mysql:
         condition: service_healthy
@@ -16,11 +19,9 @@ services:
     image: mysql:5.7
     ports:
       - "3307:3306"
-    env_file:
-      - .env
     environment:
-      - MYSQL_ROOT_PASSWORD=${DB_PASSWORD}
-      - MYSQL_DATABASE=${DB_NAME:-avbook}
+      - MYSQL_ROOT_PASSWORD=avbook123
+      - MYSQL_DATABASE=avbook
       - MYSQL_CHARSET=utf8mb4
       - MYSQL_COLLATION=utf8mb4_unicode_ci
     volumes:
