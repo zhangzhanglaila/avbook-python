@@ -108,6 +108,26 @@ python -m app.crawlers.cli javbus --max 10
 python -m app.crawlers.cli javlib --max 5
 ```
 
+## 常见问题
+
+### Q: 执行 `docker-compose up -d` 报错 `env file .env not found`
+
+**原因**：没有创建 `.env` 配置文件。
+
+**解决**：
+
+```bash
+copy .env.example .env
+```
+
+然后用记事本打开 `.env`，设置 `DB_PASSWORD=你的密码`，保存后重新执行 `docker-compose up -d`。
+
+### Q: 执行 `docker-compose up -d` 报错 `DB_PASSWORD variable is not set`
+
+**原因**：`.env` 文件中 `DB_PASSWORD` 为空。
+
+**解决**：打开 `.env` 文件，给 `DB_PASSWORD` 设一个值，比如 `DB_PASSWORD=avbook123`。
+
 ## 注意事项
 
 - 爬虫需要开启全局 VPN
