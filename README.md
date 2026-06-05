@@ -196,7 +196,7 @@ copy .env.example .env
 |---|---|---|
 | AVMOO | ✅ 正常 | 域名已更新为 avmoo.shop，ID 格式变为 16 位十六进制 |
 | JavBus | ✅ 正常 | 域名 www.javbus.com，可爬取影片和磁力链接 |
-| JAVLibrary | ⚠️ 待修复 | 返回 403 Forbidden，需要添加 Cookie 或浏览器模拟 |
+| JAVLibrary | ❌ 无法访问 | Cloudflare 防护，需要浏览器模拟（Selenium/Playwright） |
 
 ## 注意事项
 
