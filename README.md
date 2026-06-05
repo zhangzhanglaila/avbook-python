@@ -128,6 +128,33 @@ copy .env.example .env
 
 **解决**：打开 `.env` 文件，给 `DB_PASSWORD` 设一个值，比如 `DB_PASSWORD=avbook123`。
 
+### Q: 执行 `docker-compose up -d` 报错 `failed to resolve reference` 或 `no such host`
+
+**原因**：Docker 镜像源不可用（国内镜像源经常失效）。
+
+**解决**：
+
+1. 打开 Docker Desktop → 设置（Settings）→ Docker Engine
+2. 把 `registry-mirrors` 替换成可用的镜像源：
+
+```json
+{
+  "builder": {
+    "gc": {
+      "defaultKeepStorage": "20GB",
+      "enabled": true
+    }
+  },
+  "experimental": false,
+  "registry-mirrors": [
+    "https://docker.1ms.run",
+    "https://docker.xuanyuan.me"
+  ]
+}
+```
+
+3. 点击 **Apply & restart**，等 Docker 重启后重新执行 `docker-compose up -d`
+
 ## 注意事项
 
 - 爬虫需要开启全局 VPN
