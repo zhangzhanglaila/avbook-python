@@ -2,6 +2,16 @@
 
 🚀 基于 [AVBook](https://github.com/guyueyingmu/avbook) 的 Python 重构版本
 
+## ⚠️ 重要说明
+
+**原项目是 2019 年的老项目**，当时使用 PHP 7.2 + Laravel 5.8 开发。时隔多年，目标网站已经发生重大变化：
+
+- **AVMOO**：域名从 `avmoo.asia` 变为 `avmoo.shop`，影片 ID 格式从数字变为 16 位十六进制
+- **JavBus**：域名频繁更换，AJAX 接口可能已变更
+- **JAVLibrary**：部分域名已失效
+
+原项目的爬虫代码已无法直接使用，本项目**重写了爬虫逻辑**以适配当前网站。
+
 ## 功能介绍
 
 - 🎬 **多源数据爬取**：支持从 AVMOO、JavBus、JAVLibrary 三个网站抓取数据
@@ -18,7 +28,7 @@
 | 优势 | 说明 |
 |---|---|
 | 🚀 原生异步 | httpx async/await，爬取效率更高 |
-| 📦 代码精简 | 1300 行 vs 原版 37000 行 |
+| 📦 代码精简 | 约 2000 行 vs 原版 37000 行 |
 | 💻 跨平台 | Windows / Linux / macOS 直接运行 |
 | 🐍 无需 PHP | 不需要 Laragon、Nginx、PHP 环境 |
 | 🖥️ Web 管理 | 页面点击按钮即可爬取，不用输命令 |
@@ -26,7 +36,7 @@
 
 ## 与原版 (PHP) 的区别
 
-| 对比项 | PHP 版 (原版) | Python 版 (本项目) |
+| 对比项 | PHP 版 (原版 2019) | Python 版 (本项目) |
 |---|---|---|
 | 语言 | PHP 7.2 | Python 3.10+ |
 | 后端框架 | Laravel 5.8 | FastAPI |
@@ -36,7 +46,8 @@
 | 前端模板 | Blade | Jinja2 |
 | 部署方式 | Laragon 一键包 (Windows) | Docker / pip install (全平台) |
 | 爬虫管理 | 命令行 | 命令行 + Web 页面按钮 |
-| 代码量 | 约 37000 行 | 约 1300 行 |
+| 代码量 | 约 37000 行 | 约 2000 行 |
+| 网站适配 | 2019 年网站结构 | 2026 年网站结构 |
 
 ## 快速开始
 
@@ -103,6 +114,10 @@ python run.py
 ### 方式二：命令行
 
 ```bash
+# Docker 环境
+docker exec avbook-python-app-1 python -m app.crawlers.cli avmoo --max 10
+
+# 本地环境
 python -m app.crawlers.cli avmoo --max 10
 python -m app.crawlers.cli javbus --max 10
 python -m app.crawlers.cli javlib --max 5
@@ -160,9 +175,11 @@ copy .env.example .env
 - 爬虫需要开启全局 VPN
 - avmoo 有反爬机制，建议使用代理
 - 建议先爬 avmoo，再爬 javbus（javbus 会关联 avmoo 数据）
+- 原项目是 2019 年的老项目，网站结构已发生重大变化，爬虫逻辑已重写
 
 ## 原项目
 
 - 作者：[guyueyingmu](https://github.com/guyueyingmu)
 - 地址：https://github.com/guyueyingmu/avbook
 - 协议：MIT License
+- 原项目时间：2019 年
