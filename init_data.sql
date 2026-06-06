@@ -315,7 +315,7 @@ DROP TABLE IF EXISTS `avbook_javlib_movie`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8 */;
 CREATE TABLE `avbook_javlib_movie` (
-  `code_36` varchar(6) NOT NULL,
+  `code_36` varchar(20) NOT NULL,
   `censored_id` varchar(20) DEFAULT NULL,
   `movie_title` varchar(500) DEFAULT NULL,
   `movie_pic_cover` varchar(500) DEFAULT NULL,
@@ -334,6 +334,7 @@ CREATE TABLE `avbook_javlib_movie` (
 
 LOCK TABLES `avbook_javlib_movie` WRITE;
 /*!40000 ALTER TABLE `avbook_javlib_movie` DISABLE KEYS */;
+INSERT INTO `avbook_javlib_movie` VALUES ('javme3qq44','SAVR-01078','SAVR-01078 【VR】婚約後、ろくに抱かれてない若妻の抜かずの逆流2連射テクに何度も悶絶する濃厚ママ活 碧那美海','','',0,0,0,0),('javme3qq4q','VRKM-01827','VRKM-01827 【VR】乙アリスに沼る','','',0,0,0,0),('javme3qq4u','SIVR-485','SIVR-485 【VR】VR NO.1 STYLE 鈴木希 解禁 親近感ある笑顔と、着衣おっぱいーー あの話題の超庶民お姉ちゃんのスケベが爆発しちゃうイチャイチャ同棲生活 鈴木希','','',0,0,0,0),('javme3qq4y','MDVR-446','MDVR-446 【VR】初8KMOODYZVRBEST1116分-18時間超-','','',0,0,0,0),('javmef','','','','',0,0,0,0),('javmefl7su','SAVR-01077','SAVR-01077 【VR】超絶おっぱい空間 ハーレムパコパコなまSEX 桜ゆの 胡桃さくら 宮西ひかる','','',0,0,0,0);
 /*!40000 ALTER TABLE `avbook_javlib_movie` ENABLE KEYS */;
 UNLOCK TABLES;
 /*!40103 SET TIME_ZONE=@OLD_TIME_ZONE */;
@@ -346,4 +347,4 @@ UNLOCK TABLES;
 /*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
 /*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;
 
--- Dump completed on 2026-06-06  2:24:51
+-- Dump completed on 2026-06-06  3:25:18
