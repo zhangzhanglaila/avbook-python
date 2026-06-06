@@ -222,7 +222,7 @@ copy .env.example .env
 | AVMOO 详情 | ✅ 正常 | 爬取导演/片商/发行商/系列名称（部分页面无名称） |
 | AVMOO 类型 | ✅ 正常 | 爬取所有类型标签 |
 | JavBus | ✅ 正常 | 域名 www.javbus.com，可爬取影片和磁力链接 |
-| JavBus 女优 | ⚠️ 待修复 | JavBus 女优页面需要验证 |
+| JavBus 女优 | ❌ 不支持 | JavBus 女优页面有年龄验证，原项目也没有此功能 |
 | JAVLibrary | ✅ 正常 | 通过 FlareSolverr 绕过 Cloudflare，可爬取影片和评分 |
 | JAVLibrary 类型 | ✅ 正常 | 爬取所有类型标签 |
 

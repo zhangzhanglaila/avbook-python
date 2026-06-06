@@ -1,6 +1,7 @@
 import asyncio
 import re
 import os
+import httpx
 from bs4 import BeautifulSoup
 from app.crawlers.base import BaseCrawler
 from app.models import JavbusStar
@@ -11,7 +12,43 @@ class JavbusStarCrawler(BaseCrawler):
         super().__init__()
         self.host = os.getenv("JAVBUS_HOST", "www.javbus.com")
         self.base_url = f"https://{self.host}/"
+        self.flaresolverr_url = os.getenv("FLARESOLVERR_URL", "http://flaresolverr:8191")
         self.log = []
+
+    async def _get_via_flaresolverr(self, url: str) -> str | None:
+        """通过 FlareSolverr 获取页面内容（绕过验证）"""
+        old_proxy = os.environ.pop('HTTP_PROXY', None)
+        old_https_proxy = os.environ.pop('HTTPS_PROXY', None)
+        try:
+            async with httpx.AsyncClient(timeout=180.0) as client:
+                resp = await client.post(
+                    f"{self.flaresolverr_url}/v1",
+                    json={
+                        "cmd": "request.get",
+                        "url": url,
+                        "maxTimeout": 120000
+                    }
+                )
+                data = resp.json()
+                if data.get("status") == "ok":
+                    solution = data.get("solution", {})
+                    html = solution.get("response", "")
+                    if html:
+                        return html
+                    else:
+                        self.log.append(f"[JavBus Star] FlareSolverr 返回空内容")
+                        return None
+                else:
+                    self.log.append(f"[JavBus Star] FlareSolverr 错误: {data.get('message', 'unknown')}")
+                    return None
+        except Exception as e:
+            self.log.append(f"[JavBus Star] FlareSolverr 请求失败: {e}")
+            return None
+        finally:
+            if old_proxy:
+                os.environ['HTTP_PROXY'] = old_proxy
+            if old_https_proxy:
+                os.environ['HTTPS_PROXY'] = old_https_proxy
 
     async def crawl_list(self, page: int = 1) -> list[dict]:
         """从女优列表页获取女优信息"""
@@ -20,10 +57,8 @@ class JavbusStarCrawler(BaseCrawler):
         else:
             url = f"{self.base_url}star/page/{page}"
 
-        try:
-            html = await self.fetch(url)
-        except Exception as e:
-            self.log.append(f"[ERROR] star list page {page}: {e}")
+        html = await self._get_via_flaresolverr(url)
+        if not html:
             return []
 
         soup = BeautifulSoup(html, "lxml")
@@ -57,10 +92,9 @@ class JavbusStarCrawler(BaseCrawler):
     async def crawl_star(self, star_id: str) -> dict | None:
         """爬取女优详情"""
         url = f"{self.base_url}star/{star_id}"
-        try:
-            html = await self.fetch(url)
-        except Exception as e:
-            self.log.append(f"[ERROR] star {url}: {e}")
+
+        html = await self._get_via_flaresolverr(url)
+        if not html:
             return None
 
         soup = BeautifulSoup(html, "lxml")
