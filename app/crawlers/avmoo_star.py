@@ -57,7 +57,7 @@ class AvmooStarCrawler(BaseCrawler):
 
         # 头像
         pic = ""
-        img_tag = soup.select_one(".avatar-box img")
+        img_tag = soup.select_one(".photo-frame img")
         if img_tag:
             pic = img_tag.get("src", "")
 
@@ -72,7 +72,7 @@ class AvmooStarCrawler(BaseCrawler):
         hometown = ""
         hobby = ""
 
-        for p_tag in soup.select(".info p"):
+        for p_tag in soup.select(".photo-info p"):
             text = p_tag.text.strip()
             if "生日:" in text:
                 birthday = text.split(":")[-1].strip()
