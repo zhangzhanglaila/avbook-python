@@ -63,7 +63,10 @@ async def get_magnetlinks(
             <td>{hd_badge}{sub_badge}<a href="{magnet_link}">{mag.magnet_name}</a></td>
             <td style="text-align:center;white-space:nowrap">{mag.magnet_type}</td>
             <td style="text-align:center;white-space:nowrap">{mag.magnet_date}</td>
-            <td style="text-align:center;white-space:nowrap"><button class="btn btn-xs btn-default" onclick="navigator.clipboard.writeText('{magnet_link}');this.innerText='已复制';setTimeout(()=>this.innerText='复制',2000)">复制</button></td>
+            <td style="text-align:center;white-space:nowrap">
+                <button class="btn btn-xs btn-default" onclick="navigator.clipboard.writeText('{magnet_link}');this.innerText='已复制';setTimeout(()=>this.innerText='复制',2000)">复制</button>
+                <button class="btn btn-xs btn-success" onclick="sendToQbt(this,'{magnet_link}')">下载</button>
+            </td>
         </tr>
         """
     return html

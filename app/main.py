@@ -1,7 +1,7 @@
 from fastapi import FastAPI, Request
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from app.routers import pages, api
+from app.routers import pages, api, qbt
 
 app = FastAPI(title="AVBook Python", version="1.0.0")
 
@@ -18,6 +18,7 @@ app.state.url_for = url_for
 
 app.include_router(pages.router)
 app.include_router(api.router)
+app.include_router(qbt.router)
 
 
 @app.on_event("startup")

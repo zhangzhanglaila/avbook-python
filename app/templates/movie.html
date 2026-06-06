@@ -189,6 +189,27 @@
 </div>
 
 <script>
+    function sendToQbt(btn, magnet) {
+        btn.innerText = '发送中...';
+        fetch('/qbt/add?magnet=' + encodeURIComponent(magnet))
+            .then(r => r.json())
+            .then(data => {
+                if (data.ok) {
+                    btn.innerText = '已添加';
+                    btn.className = 'btn btn-xs btn-default';
+                } else {
+                    btn.innerText = '失败';
+                    alert(data.msg);
+                    setTimeout(() => btn.innerText = '下载', 2000);
+                }
+            })
+            .catch(e => {
+                btn.innerText = '失败';
+                alert('连接 qBittorrent 失败，请确保 qBittorrent 已启动并开启 Web UI');
+                setTimeout(() => btn.innerText = '下载', 2000);
+            });
+    }
+
     function change_state(key, value, objs) {
         var t = "/api/change_state?statekey=" + key + "&statevalue=" + value + "&code_36=" + code_36;
         var obj = $(objs);
