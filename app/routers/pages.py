@@ -29,20 +29,12 @@ async def movie_list(
     per_page = 30
     query = db.query(AvmooMovie)
 
-    # 搜索演员
-    stars = []
-    if search:
-        stars = db.query(AvmooStar).filter(
-            AvmooStar.star_name.ilike(f"%{search}%")
-        ).limit(10).all()
-
     # 按演员筛选
     star_id = request.query_params.get("st", "")
     star_info = None
     if star_id:
         star_info = db.query(AvmooStar).filter(AvmooStar.code_36 == star_id).first()
         if star_info:
-            # 查找该演员的所有影片
             query = query.filter(AvmooMovie.JAV_Idols.ilike(f"%{star_id}%"))
 
     if search:
@@ -72,7 +64,7 @@ async def movie_list(
         "search": search,
         "title": "",
         "star": star_info,
-        "stars": stars,
+        "stars": [],
     })
 
 

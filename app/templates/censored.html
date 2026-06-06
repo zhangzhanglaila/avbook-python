@@ -10,49 +10,38 @@
 <script src="/static/avbook/jquery.masonry.min.js"></script>
 
 <div class="container-fluid">
-    {% if stars %}
-    <div style="margin-bottom: 20px;">
-        <h4>匹配的演員</h4>
-        <div id="waterfall" class="masonry" style="position: relative;">
-            {% for s in stars %}
-            <div class="item masonry-brick">
-                <a class="movie-box" href="/censored?st={{ s.code_36 }}">
-                    <div class="photo-frame">
-                        <img src="https://pics.javcdn.pw/actress/{{ s.code_36 }}_a.jpg"
-                             onerror="this.src='/static/avbook/nowprinting.gif'">
-                    </div>
-                    <div class="photo-info">
-                        <span>{{ s.star_name }}</span>
-                    </div>
-                </a>
-            </div>
-            {% endfor %}
-        </div>
-    </div>
-    {% endif %}
-
     <div class="row">
         <div id="waterfall" class="masonry" style="position: relative;">
 
             {% if star %}
-            <div class="item masonry-brick">
-                <div class="avatar-box">
-                    <div class="photo-frame">
-                        <img class="star_pic" src="https://jp.netcdn.space/mono/actjpgs/{{ star.star_pic }}" title="{{ star.star_name }}">
+            <div class="col-xs-12" style="margin-bottom: 20px;">
+                <div class="row">
+                    <div class="col-md-2 col-xs-4 text-center">
+                        {% if star.star_pic %}
+                        <img src="https://pics.javcdn.pw/actress/{{ star.code_36 }}_a.jpg"
+                             style="width:100%; max-width:200px; border-radius:4px;"
+                             onerror="this.src='https://jp.netcdn.space/mono/actjpgs/{{ star.star_pic }}'">
+                        {% else %}
+                        <img src="https://pics.javcdn.pw/actress/{{ star.code_36 }}_a.jpg"
+                             style="width:100%; max-width:200px; border-radius:4px;"
+                             onerror="this.src='/static/avbook/nowprinting.gif'">
+                        {% endif %}
                     </div>
-                    <div class="photo-info">
-                        <span class="pb10">{{ star.star_name }}</span>
-                        {% if star.birthday %}<p>生日: {{ star.birthday }}</p>{% endif %}
-                        {% if star.age %}<p>年龄: {{ star.age }}</p>{% endif %}
-                        {% if star.height %}<p>身高: {{ star.height }}cm</p>{% endif %}
-                        {% if star.cupsize %}<p>罩杯: {{ star.cupsize }}</p>{% endif %}
-                        {% if star.bust %}<p>胸围: {{ star.bust }}cm</p>{% endif %}
-                        {% if star.waist %}<p>腰围: {{ star.waist }}cm</p>{% endif %}
-                        {% if star.hips %}<p>臀围: {{ star.hips }}cm</p>{% endif %}
-                        {% if star.hometown %}<p>出生地: {{ star.hometown }}</p>{% endif %}
-                        {% if star.hobby %}<p>爱好: {{ star.hobby }}</p>{% endif %}
+                    <div class="col-md-10 col-xs-8">
+                        <h3>{{ star.star_name }}</h3>
+                        {% if star.star_birthday %}<p><strong>生日:</strong> {{ star.star_birthday }}</p>{% endif %}
+                        {% if star.star_age %}<p><strong>年龄:</strong> {{ star.star_age }}</p>{% endif %}
+                        {% if star.star_height %}<p><strong>身高:</strong> {{ star.star_height }}cm</p>{% endif %}
+                        {% if star.star_cupsize %}<p><strong>罩杯:</strong> {{ star.star_cupsize }}</p>{% endif %}
+                        {% if star.star_bust %}<p><strong>胸围:</strong> {{ star.star_bust }}cm</p>{% endif %}
+                        {% if star.star_waist %}<p><strong>腰围:</strong> {{ star.star_waist }}cm</p>{% endif %}
+                        {% if star.star_hip %}<p><strong>臀围:</strong> {{ star.star_hip }}cm</p>{% endif %}
+                        {% if star.hometown %}<p><strong>出生地:</strong> {{ star.hometown }}</p>{% endif %}
+                        {% if star.hobby %}<p><strong>爱好:</strong> {{ star.hobby }}</p>{% endif %}
                     </div>
                 </div>
+                <hr>
+                <h4>{{ star.star_name }} 的作品</h4>
             </div>
             {% endif %}
 
