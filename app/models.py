@@ -35,20 +35,21 @@ class AvmooMovie(Base):
 class AvmooStar(Base):
     __tablename__ = "avbook_avmoo_star"
 
-    code_36 = Column(String(6), primary_key=True)
+    code_36 = Column(String(20), primary_key=True)
     code_10 = Column(Integer)
-    star_name = Column(String(100))
-    star_pic = Column(String(500))
-    birthday = Column(String(20))
-    age = Column(String(10))
-    cupsize = Column(String(5))
-    height = Column(String(10))
-    bust = Column(String(10))
-    waist = Column(String(10))
-    hips = Column(String(10))
-    hometown = Column(String(100))
-    hobby = Column(String(200))
-    file_num = Column(Integer, default=0)
+    star_name = Column(String(128))
+    star_pic = Column(String(64))
+    star_birthday = Column(String(64))
+    star_age = Column(Integer, default=0)
+    star_cupsize = Column(String(8))
+    star_height = Column(Integer)
+    star_bust = Column(Integer)
+    star_waist = Column(Integer)
+    star_hip = Column(Integer)
+    hometown = Column(String(128))
+    hobby = Column(String(512))
+    favorite = Column(Integer, default=0)
+    file_num = Column(Integer)
 
 
 class AvmooDirector(Base):
