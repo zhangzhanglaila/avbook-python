@@ -4,7 +4,7 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 from sqlalchemy import func
 from app.database import get_db
-from app.models import AvmooMovie, AvmooStar, AvmooGenre, JavbusMovie, JavbusMagnet, JavlibMovie
+from app.models import AvmooMovie, AvmooStar, AvmooGenre, AvmooDirector, AvmooStudio, AvmooLabel, AvmooSeries, JavbusMovie, JavbusMagnet, JavlibMovie
 
 router = APIRouter()
 templates = Jinja2Templates(directory="app/templates")
@@ -80,11 +80,23 @@ async def movie_detail(
     # 获取评分
     javlib = db.query(JavlibMovie).filter(JavlibMovie.censored_id == censored_id).first()
 
+    # 获取导演、制作商、发行商、系列
+    director = db.query(AvmooDirector).filter(AvmooDirector.code_36 == movie.Director).first() if movie.Director else None
+    studio = db.query(AvmooStudio).filter(AvmooStudio.code_36 == movie.Studio).first() if movie.Studio else None
+    label = db.query(AvmooLabel).filter(AvmooLabel.code_36 == movie.Label).first() if movie.Label else None
+    series = db.query(AvmooSeries).filter(AvmooSeries.code_36 == movie.Series).first() if movie.Series else None
+
     # 获取类型
     genres = []
     if movie.Genre:
         genre_codes = [g.strip("[]") for g in movie.Genre.split("][") if g.strip("[]")]
         genres = db.query(AvmooGenre).filter(AvmooGenre.genre_code.in_(genre_codes)).all() if genre_codes else []
+
+    # 获取演员
+    stars = []
+    if movie.JAV_Idols:
+        star_codes = [s.strip("[]") for s in movie.JAV_Idols.split("][") if s.strip("[]")]
+        stars = db.query(AvmooStar).filter(AvmooStar.code_36.in_(star_codes)).all() if star_codes else []
 
     # 获取同类影片
     related = []
@@ -118,7 +130,12 @@ async def movie_detail(
         "movie": movie,
         "magnets": magnets,
         "javlib": javlib,
+        "director": director,
+        "studio": studio,
+        "label": label,
+        "series": series,
         "genres": genres,
+        "stars": stars,
         "sample_images": sample_images,
         "related": related,
         "gid": javbus_movie.gid if javbus_movie else "",

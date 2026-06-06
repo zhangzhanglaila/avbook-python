@@ -72,9 +72,13 @@
 
             <p><span class="header">磁力搜索:</span><a target="_blank" href="https://btsow.pw/search/{{ movie.censored_id }}"><span style="color:#CC0000;">{{ movie.censored_id }}</span></a></p>
 
-            <p><span class="header">javbus:</span><a target="_blank" href="https://www.javbus.life/{{ movie.censored_id }}"><span style="color:#CC0000;">{{ movie.censored_id }}</span></a></p>
+            <p><span class="header">javbus:</span><a target="_blank" href="https://www.javbus.com/{{ movie.censored_id }}"><span style="color:#CC0000;">{{ movie.censored_id }}</span></a></p>
 
-            <p><span class="header">avmoo:</span><a target="_blank" href="https://avmoo.asia/cn/movie/{{ movie.code_36 }}"><span style="color:#CC0000;">{{ movie.censored_id }}</span></a></p>
+            <p><span class="header">avmoo:</span><a target="_blank" href="https://avmoo.shop/cn/movie/{{ movie.code_36 }}"><span style="color:#CC0000;">{{ movie.censored_id }}</span></a></p>
+
+            {% if javlib %}
+            <p><span class="header">javlibrary:</span><a target="_blank" href="https://www.javlibrary.com/cn/?v={{ javlib.code_36 }}"><span>{{ movie.censored_id }} ({{ javlib.usersowned }})({{ javlib.userswanted }})({{ javlib.userswatched }})</span></a></p>
+            {% endif %}
 
             {% if movie.release_date %}
             <p><span class="header">发行时间:</span> {{ movie.release_date }}</p>
@@ -82,6 +86,22 @@
 
             {% if movie.movie_length %}
             <p><span class="header">长度:</span> {{ movie.movie_length }}分钟</p>
+            {% endif %}
+
+            {% if director %}
+            <p><span class="header">导演:</span> <a href="/censored?director={{ director.code_36 }}">{{ director.director_name }}</a></p>
+            {% endif %}
+
+            {% if studio %}
+            <p><span class="header">制作商:</span> <a href="/censored?Studio={{ studio.code_36 }}">{{ studio.studio_name }}</a></p>
+            {% endif %}
+
+            {% if label %}
+            <p><span class="header">发行商:</span> <a href="/censored?Label={{ label.code_36 }}">{{ label.label_name }}</a></p>
+            {% endif %}
+
+            {% if series %}
+            <p><span class="header" style="color:#ff9918;">系列:</span> <a href="/censored?Series={{ series.code_36 }}">{{ series.series_name }}</a></p>
             {% endif %}
 
             {% if genres %}
@@ -145,6 +165,22 @@
     </div>
 
     <div class="clearfix"></div>
+
+    {% if stars %}
+    <div id="star-div">
+        <h4>演員</h4>
+        <div id="avatar-waterfall">
+            {% for star in stars %}
+            <a class="avatar-box" href="/censored?st={{ star.code_36 }}">
+                <div class="photo-frame">
+                    <img src="https://pics.javcdn.pw/actress/{{ star.code_36 }}_a.jpg" onerror="this.src='/static/avbook/nowprinting.gif'">
+                </div>
+                <span>{{ star.star_name }}</span>
+            </a>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
 
     {% if sample_images %}
     <h4>樣品圖像</h4>
