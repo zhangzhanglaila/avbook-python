@@ -4,7 +4,7 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 from sqlalchemy import func
 from app.database import get_db
-from app.models import AvmooMovie, AvmooStar, AvmooGenre, JavbusMagnet, JavlibMovie
+from app.models import AvmooMovie, AvmooStar, AvmooGenre, JavbusMovie, JavbusMagnet, JavlibMovie
 
 router = APIRouter()
 templates = Jinja2Templates(directory="app/templates")
@@ -69,10 +69,11 @@ async def movie_detail(
     if not movie:
         return HTMLResponse(content="影片未找到", status_code=404)
 
-    # 获取磁力链接
+    # 获取磁力链接（通过 JavBus 的 gid 关联）
     magnets = []
-    javbus = db.query(JavbusMagnet).filter(JavbusMagnet.gid == censored_id).all()
-    magnets = javbus
+    javbus_movie = db.query(JavbusMovie).filter(JavbusMovie.censored_id == censored_id).first()
+    if javbus_movie and javbus_movie.gid:
+        magnets = db.query(JavbusMagnet).filter(JavbusMagnet.gid == javbus_movie.gid).all()
 
     # 获取评分
     javlib = db.query(JavlibMovie).filter(JavlibMovie.censored_id == censored_id).first()

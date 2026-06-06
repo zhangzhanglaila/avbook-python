@@ -94,7 +94,7 @@ class AvmooStarCrawler(BaseCrawler):
                 hobby = text.split(":")[-1].strip()
 
         return {
-            "code_36": star_id[:6],
+            "code_36": star_id,
             "code_10": int(star_id[:8], 16),
             "star_name": name,
             "star_pic": pic,
@@ -129,7 +129,7 @@ class AvmooStarCrawler(BaseCrawler):
 
                 # 检查是否已存在
                 existing = self.db.query(AvmooStar).filter(
-                    AvmooStar.code_36 == star_id[:6]
+                    AvmooStar.code_36 == star_id
                 ).first()
                 if existing and existing.star_name:
                     self.log.append(f"[AVMOO Star] 跳过已存在: {star_id}")

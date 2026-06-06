@@ -38,7 +38,7 @@ class AvmooDetailCrawler(BaseCrawler):
             return None
 
         return {
-            "code_36": director_id[:6],
+            "code_36": director_id,
             "code_10": int(director_id[:8], 16),
             "director_name": name,
         }
@@ -68,7 +68,7 @@ class AvmooDetailCrawler(BaseCrawler):
             return None
 
         return {
-            "code_36": studio_id[:6],
+            "code_36": studio_id,
             "code_10": int(studio_id[:8], 16),
             "studio_name": name,
         }
@@ -98,7 +98,7 @@ class AvmooDetailCrawler(BaseCrawler):
             return None
 
         return {
-            "code_36": label_id[:6],
+            "code_36": label_id,
             "code_10": int(label_id[:8], 16),
             "label_name": name,
         }
@@ -128,7 +128,7 @@ class AvmooDetailCrawler(BaseCrawler):
             return None
 
         return {
-            "code_36": series_id[:6],
+            "code_36": series_id,
             "code_10": int(series_id[:8], 16),
             "series_name": name,
         }
@@ -168,7 +168,7 @@ class AvmooDetailCrawler(BaseCrawler):
                 break
 
             existing = self.db.query(AvmooDirector).filter(
-                AvmooDirector.code_36 == director_id[:6]
+                AvmooDirector.code_36 == director_id
             ).first()
             if existing and existing.director_name and existing.director_name.strip():
                 continue
@@ -189,7 +189,7 @@ class AvmooDetailCrawler(BaseCrawler):
                 break
 
             existing = self.db.query(AvmooStudio).filter(
-                AvmooStudio.code_36 == studio_id[:6]
+                AvmooStudio.code_36 == studio_id
             ).first()
             if existing and existing.studio_name and existing.studio_name.strip():
                 continue
@@ -210,7 +210,7 @@ class AvmooDetailCrawler(BaseCrawler):
                 break
 
             existing = self.db.query(AvmooLabel).filter(
-                AvmooLabel.code_36 == label_id[:6]
+                AvmooLabel.code_36 == label_id
             ).first()
             if existing and existing.label_name and existing.label_name.strip():
                 continue
@@ -231,7 +231,7 @@ class AvmooDetailCrawler(BaseCrawler):
                 break
 
             existing = self.db.query(AvmooSeries).filter(
-                AvmooSeries.code_36 == series_id[:6]
+                AvmooSeries.code_36 == series_id
             ).first()
             if existing and existing.series_name and existing.series_name.strip():
                 continue

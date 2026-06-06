@@ -56,11 +56,14 @@ class AvmooCrawler(BaseCrawler):
                 censored_id = text
                 break
 
-        # 封面
+        # 封面（只存相对路径）
         cover = ""
         big_image = soup.select_one(".bigImage img")
         if big_image:
             cover = big_image.get("src", "")
+            # 移除基础 URL，只保留相对路径
+            cover = cover.replace("https://jp.netcdn.space/digital/video/", "")
+            cover = cover.replace("https://pics.dmm.co.jp/digital/video/", "")
 
         # 详细信息
         release_date = ""
@@ -146,7 +149,7 @@ class AvmooCrawler(BaseCrawler):
         star_str = "".join([f"[{s}]" for s in star_ids])
 
         return {
-            "code_36": movie_id[:6],
+            "code_36": movie_id,
             "code_10": int(movie_id[:8], 16),
             "censored_id": censored_id,
             "movie_title": title,
@@ -176,7 +179,7 @@ class AvmooCrawler(BaseCrawler):
             return None
 
         return {
-            "code_36": star_id[:6],
+            "code_36": star_id,
             "code_10": int(star_id[:8], 16),
             "star_name": name_tag.text.strip(),
         }
@@ -202,7 +205,7 @@ class AvmooCrawler(BaseCrawler):
 
                 # 检查是否已存在
                 existing = self.db.query(AvmooMovie).filter(
-                    AvmooMovie.code_36 == movie_id[:6]
+                    AvmooMovie.code_36 == movie_id
                 ).first()
                 if existing:
                     self.log.append(f"[AVMOO] 跳过已存在: {movie_id}")
@@ -255,7 +258,7 @@ class AvmooCrawler(BaseCrawler):
                     self.db.commit()
 
                 else:
-                    not_found = Crawler404(intable_name="avbook_avmoo_movie", code_36=movie_id[:6])
+                    not_found = Crawler404(intable_name="avbook_avmoo_movie", code_36=movie_id)
                     self.db.merge(not_found)
                     self.db.commit()
 
