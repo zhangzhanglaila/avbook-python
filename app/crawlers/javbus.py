@@ -214,29 +214,43 @@ class JavbusCrawler(BaseCrawler):
                 existing = self.db.query(JavbusMovie).filter(
                     JavbusMovie.censored_id == censored_id
                 ).first()
-                if existing:
-                    self.log.append(f"[JavBus] 跳过已存在: {censored_id}")
+
+                # 检查是否已有磁力链接
+                existing_magnet = self.db.query(JavbusMagnet).filter(
+                    JavbusMagnet.gid == (existing.gid if existing else "")
+                ).first() if existing else None
+
+                if existing and existing_magnet:
+                    self.log.append(f"[JavBus] 跳过已有磁力: {censored_id}")
                     continue
 
-                # 爬取影片详情
-                movie_data = await self.crawl_movie(censored_id)
-                if not movie_data:
-                    continue
+                # 爬取影片详情（如果不存在）
+                if not existing:
+                    movie_data = await self.crawl_movie(censored_id)
+                    if not movie_data:
+                        continue
+                    movie = JavbusMovie(**movie_data)
+                    self.db.merge(movie)
+                    self.db.commit()
+                else:
+                    movie_data = {"gid": existing.gid, "censored_id": censored_id}
 
-                # 保存影片
-                movie = JavbusMovie(**movie_data)
-                self.db.merge(movie)
-                self.db.commit()
-
-                # 爬取磁力链接
+                # 爬取磁力链接（防重：按 magnet_xt + gid 去重）
                 magnets = await self.crawl_magnet(movie_data.get("gid", ""), censored_id)
+                new_magnets = 0
                 for mag_data in magnets:
-                    magnet = JavbusMagnet(**mag_data)
-                    self.db.merge(magnet)
+                    existing_mag = self.db.query(JavbusMagnet).filter(
+                        JavbusMagnet.magnet_xt == mag_data["magnet_xt"],
+                        JavbusMagnet.gid == mag_data["gid"]
+                    ).first()
+                    if not existing_mag:
+                        magnet = JavbusMagnet(**mag_data)
+                        self.db.merge(magnet)
+                        new_magnets += 1
                 self.db.commit()
 
                 count += 1
-                self.log.append(f"[JavBus] {count}/{max_count} - {censored_id} - {len(magnets)} 条磁力")
+                self.log.append(f"[JavBus] {count}/{max_count} - {censored_id} - {new_magnets} 条新磁力")
 
                 await asyncio.sleep(1)
 
