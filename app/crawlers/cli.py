@@ -8,14 +8,17 @@ load_dotenv()
 
 async def main():
     if len(sys.argv) < 2:
-        print("用法: python -m app.crawlers.cli <avmoo|javbus|javlib|star|detail> [--max N]")
+        print("用法: python -m app.crawlers.cli <类型> [--max N]")
         print("")
         print("爬虫类型:")
-        print("  avmoo   - 爬取 AVMOO 影片信息")
-        print("  javbus  - 爬取 JavBus 磁力链接")
-        print("  javlib  - 爬取 JAVLibrary 评分")
-        print("  star    - 爬取 AVMOO 女优详情")
-        print("  detail  - 爬取导演/片商/发行商/系列名称")
+        print("  avmoo        - 爬取 AVMOO 影片信息")
+        print("  avmoo_genre  - 爬取 AVMOO 类型")
+        print("  star         - 爬取 AVMOO 女优详情")
+        print("  detail       - 爬取导演/片商/发行商/系列名称")
+        print("  javbus       - 爬取 JavBus 磁力链接")
+        print("  javbus_star  - 爬取 JavBus 女优")
+        print("  javlib       - 爬取 JAVLibrary 评分")
+        print("  javlib_genre - 爬取 JAVLibrary 类型")
         sys.exit(1)
 
     crawler_type = sys.argv[1]
@@ -29,12 +32,21 @@ async def main():
     if crawler_type == "avmoo":
         from app.crawlers.avmoo import AvmooCrawler
         crawler = AvmooCrawler()
+    elif crawler_type == "avmoo_genre":
+        from app.crawlers.avmoo_genre import AvmooGenreCrawler
+        crawler = AvmooGenreCrawler()
     elif crawler_type == "javbus":
         from app.crawlers.javbus import JavbusCrawler
         crawler = JavbusCrawler()
+    elif crawler_type == "javbus_star":
+        from app.crawlers.javbus_star import JavbusStarCrawler
+        crawler = JavbusStarCrawler()
     elif crawler_type == "javlib":
         from app.crawlers.javlib import JavlibCrawler
         crawler = JavlibCrawler()
+    elif crawler_type == "javlib_genre":
+        from app.crawlers.javlib_genre import JavlibGenreCrawler
+        crawler = JavlibGenreCrawler()
     elif crawler_type == "star":
         from app.crawlers.avmoo_star import AvmooStarCrawler
         crawler = AvmooStarCrawler()

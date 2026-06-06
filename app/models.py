@@ -127,6 +127,26 @@ class JavlibMovie(Base):
     comments = Column(Integer, default=0)
 
 
+class JavbusStar(Base):
+    __tablename__ = "avbook_javbus_star"
+    star_id = Column(String(20), primary_key=True)
+    star_name = Column(String(100))
+    star_pic = Column(String(500))
+    birthday = Column(String(20))
+    age = Column(String(10))
+    height = Column(String(10))
+    bust = Column(String(10))
+    waist = Column(String(10))
+    hips = Column(String(10))
+    hometown = Column(String(100))
+
+
+class JavlibGenre(Base):
+    __tablename__ = "avbook_javlib_genre"
+    genre_code = Column(String(10), primary_key=True)
+    genre_dsce = Column(String(100))
+
+
 class Crawler404(Base):
     __tablename__ = "avbook_crawler_404"
     intable_name = Column(String(50), primary_key=True)

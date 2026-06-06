@@ -220,8 +220,11 @@ copy .env.example .env
 | AVMOO 影片 | ✅ 正常 | 域名 avmoo.shop，可爬取影片信息、导演、片商等 |
 | AVMOO 女优 | ✅ 正常 | 从女优列表页爬取详情（姓名、生日、身高等） |
 | AVMOO 详情 | ✅ 正常 | 爬取导演/片商/发行商/系列名称（部分页面无名称） |
+| AVMOO 类型 | ✅ 正常 | 爬取所有类型标签 |
 | JavBus | ✅ 正常 | 域名 www.javbus.com，可爬取影片和磁力链接 |
+| JavBus 女优 | ⚠️ 待修复 | JavBus 女优页面需要验证 |
 | JAVLibrary | ✅ 正常 | 通过 FlareSolverr 绕过 Cloudflare，可爬取影片和评分 |
+| JAVLibrary 类型 | ✅ 正常 | 爬取所有类型标签 |
 
 ## 注意事项
 
