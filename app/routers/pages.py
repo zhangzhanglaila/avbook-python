@@ -69,9 +69,11 @@ async def movie_detail(
     if not movie:
         return HTMLResponse(content="影片未找到", status_code=404)
 
-    # 获取磁力链接（通过 JavBus 的 gid 关联）
+    # 获取磁力链接（通过 avmoo_code_36 关联）
     magnets = []
-    javbus_movie = db.query(JavbusMovie).filter(JavbusMovie.censored_id == censored_id).first()
+    javbus_movie = db.query(JavbusMovie).filter(JavbusMovie.avmoo_code_36 == movie.code_36).first()
+    if not javbus_movie:
+        javbus_movie = db.query(JavbusMovie).filter(JavbusMovie.censored_id == censored_id).first()
     if javbus_movie and javbus_movie.gid:
         magnets = db.query(JavbusMagnet).filter(JavbusMagnet.gid == javbus_movie.gid).all()
 
@@ -94,12 +96,30 @@ async def movie_detail(
                 AvmooMovie.code_36 != movie.code_36
             ).limit(8).all()
 
+    # 生成样品图 URL
+    sample_images = []
+    if movie.movie_pic_cover:
+        heade = movie.movie_pic_cover.replace('digital/', '').replace('pl.jpg', '')
+        if movie.sample_dmm and movie.sample_dmm != '0':
+            if len(str(movie.sample_dmm)) < 10:
+                # 数字表示图片数量
+                for i in range(1, int(movie.sample_dmm) + 1):
+                    sample_images.append(f"{heade}jp-{i}.jpg")
+            else:
+                # 直接存储的图片路径
+                sample_images = [s for s in str(movie.sample_dmm).split('|') if s]
+        else:
+            # 默认生成 20 张
+            for i in range(21):
+                sample_images.append(f"{heade}jp-{i}.jpg")
+
     return templates.TemplateResponse("movie.html", {
         "request": request,
         "movie": movie,
         "magnets": magnets,
         "javlib": javlib,
         "genres": genres,
+        "sample_images": sample_images,
         "related": related,
         "gid": javbus_movie.gid if javbus_movie else "",
     })

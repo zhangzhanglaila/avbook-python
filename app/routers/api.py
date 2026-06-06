@@ -40,8 +40,13 @@ async def get_magnetlinks(
     if gid:
         query = query.filter(JavbusMagnet.gid == gid)
     elif censored_id:
-        # 通过 censored_id 查找 gid
-        javbus_movie = db.query(JavbusMovie).filter(JavbusMovie.censored_id == censored_id).first()
+        # 通过 censored_id 查找 gid（先查 avmoo_code_36，再查 censored_id）
+        avmoo_movie = db.query(AvmooMovie).filter(AvmooMovie.censored_id == censored_id).first()
+        javbus_movie = None
+        if avmoo_movie:
+            javbus_movie = db.query(JavbusMovie).filter(JavbusMovie.avmoo_code_36 == avmoo_movie.code_36).first()
+        if not javbus_movie:
+            javbus_movie = db.query(JavbusMovie).filter(JavbusMovie.censored_id == censored_id).first()
         if javbus_movie and javbus_movie.gid:
             query = query.filter(JavbusMagnet.gid == javbus_movie.gid)
         else:

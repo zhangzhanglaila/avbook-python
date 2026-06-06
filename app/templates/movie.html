@@ -145,6 +145,33 @@
 
     <div class="clearfix"></div>
 
+    {% if sample_images %}
+    <h4>樣品圖像</h4>
+    <div id="sample-waterfall">
+        {% for img in sample_images %}
+        <a class="sample-box" href="https://pics.dmm.co.jp/digital/video/{{ img }}" title="{{ movie.movie_title }}">
+            <div class="photo-frame">
+                <img class="sample-img-load" src="https://pics.dmm.co.jp/digital/video/{{ img | replace('jp-', '-') }}">
+            </div>
+        </a>
+        {% endfor %}
+    </div>
+    <script>
+        $(function() {
+            $('#sample-waterfall').magnificPopup({
+                delegate: 'a',
+                type: 'image',
+                closeOnContentClick: false,
+                closeBtnInside: false,
+                mainClass: 'mfp-with-zoom mfp-img-mobile',
+                image: { verticalFit: true },
+                gallery: { enabled: true },
+                zoom: { enabled: true, duration: 300 }
+            });
+        });
+    </script>
+    {% endif %}
+
     <h4>同類影片</h4>
     <div id="related-waterfall" class="mb20">
         {% for more in related %}
