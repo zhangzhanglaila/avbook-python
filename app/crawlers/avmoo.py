@@ -154,7 +154,7 @@ class AvmooCrawler(BaseCrawler):
 
         return {
             "code_36": movie_id,
-            "code_10": int(movie_id[:8], 16),
+            "code_10": int(movie_id[:6], 16),
             "censored_id": censored_id,
             "movie_title": title,
             "movie_pic_cover": cover,
@@ -227,7 +227,7 @@ class AvmooCrawler(BaseCrawler):
                     if data.get('Director'):
                         director = AvmooDirector(
                             code_36=data['Director'],
-                            code_10=int(data['Director'], 16),
+                            code_10=int(data['Director'][:6], 16),
                             director_name=""
                         )
                         self.db.merge(director)
@@ -236,7 +236,7 @@ class AvmooCrawler(BaseCrawler):
                     if data.get('Studio'):
                         studio = AvmooStudio(
                             code_36=data['Studio'],
-                            code_10=int(data['Studio'], 16),
+                            code_10=int(data['Studio'][:6], 16),
                             studio_name=""
                         )
                         self.db.merge(studio)

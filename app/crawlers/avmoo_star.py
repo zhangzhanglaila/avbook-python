@@ -97,7 +97,7 @@ class AvmooStarCrawler(BaseCrawler):
 
         return {
             "code_36": star_id,
-            "code_10": int(star_id[:8], 16),
+            "code_10": int(star_id[:6], 16),
             "star_name": name,
             "star_pic": pic,
             "star_birthday": birthday,
