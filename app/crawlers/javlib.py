@@ -1,6 +1,7 @@
 import asyncio
 import re
 import os
+import httpx
 from bs4 import BeautifulSoup
 from app.crawlers.base import BaseCrawler
 from app.models import JavlibMovie
@@ -11,52 +12,85 @@ class JavlibCrawler(BaseCrawler):
         super().__init__()
         self.host = os.getenv("JAVLIB_HOST", "www.javlibrary.com")
         self.base_url = f"https://{self.host}/cn/"
+        self.flaresolverr_url = os.getenv("FLARESOLVERR_URL", "http://flaresolverr:8191")
         self.log = []
+
+    async def _get_via_flaresolverr(self, url: str) -> str | None:
+        """通过 FlareSolverr 获取页面内容（绕过 Cloudflare）"""
+        # FlareSolverr 是内部服务，临时移除代理设置
+        old_proxy = os.environ.pop('HTTP_PROXY', None)
+        old_https_proxy = os.environ.pop('HTTPS_PROXY', None)
+        try:
+            async with httpx.AsyncClient(timeout=180.0) as client:
+                resp = await client.post(
+                    f"{self.flaresolverr_url}/v1",
+                    json={
+                        "cmd": "request.get",
+                        "url": url,
+                        "maxTimeout": 120000
+                    }
+                )
+                data = resp.json()
+                if data.get("status") == "ok":
+                    solution = data.get("solution", {})
+                    html = solution.get("response", "")
+                    if html:
+                        return html
+                    else:
+                        self.log.append(f"[JAVLib] FlareSolverr 返回空内容")
+                        return None
+                else:
+                    self.log.append(f"[JAVLib] FlareSolverr 错误: {data.get('message', 'unknown')}")
+                    return None
+        except Exception as e:
+            self.log.append(f"[JAVLib] FlareSolverr 请求失败: {e}")
+            return None
+        finally:
+            # 恢复代理设置
+            if old_proxy:
+                os.environ['HTTP_PROXY'] = old_proxy
+            if old_https_proxy:
+                os.environ['HTTPS_PROXY'] = old_https_proxy
 
     async def crawl_list(self, page: int = 1) -> list[dict]:
         """从列表页获取影片信息"""
         url = f"{self.base_url}vl_newrelease.php?list&mode=2&page={page}"
 
-        # 添加更多 headers 以绕过反爬
-        headers = {
-            **self.headers,
-            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8",
-            "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
-            "Cache-Control": "no-cache",
-            "Pragma": "no-cache",
-            "Referer": self.base_url,
-            "Cookie": "over18=18; __cfduid=d81cc88b23e9028e96a7163ab877395191555602526",
-        }
+        html = await self._get_via_flaresolverr(url)
+        if not html:
+            return []
 
-        try:
-            async with self.get_client() as client:
-                client.headers.update(headers)
-                resp = await client.get(url)
-                if resp.status_code == 403:
-                    self.log.append(f"[JAVLib] 第 {page} 页返回 403，尝试其他方法...")
-                    # 尝试直接访问影片详情页
-                    return []
-                html = resp.text
-        except Exception as e:
-            self.log.append(f"[ERROR] list page {page}: {e}")
+        # 检查是否被 Cloudflare 拦截
+        if 'Just a moment' in html or ('challenge' in html.lower() and 'video' not in html.lower()):
+            self.log.append(f"[JAVLib] 第 {page} 页仍被 Cloudflare 拦截")
             return []
 
         soup = BeautifulSoup(html, "lxml")
         movies = []
 
         for item in soup.select(".video"):
-            link = item.select_one("a")
+            link = item.select_one("a[href]")
             if not link:
                 continue
 
             href = link.get("href", "")
+            # 支持多种 URL 格式: ?v=xxx, ./xxx.html, /cn/xxx.html
             vid_match = re.search(r'\?v=(\w+)', href)
             if not vid_match:
-                continue
+                vid_match = re.search(r'[/\.]([a-z0-9]+)\.html', href)
+            if not vid_match:
+                # 从 id 属性提取
+                vid_id = item.get("id", "")
+                if vid_id.startswith("vid_"):
+                    vid = vid_id[4:]
+                else:
+                    continue
+            else:
+                vid = vid_match.group(1)
 
-            vid = vid_match.group(1)
-            title_tag = item.select_one(".id")
-            title = title_tag.text.strip() if title_tag else ""
+            # 从 link 的 title 属性提取标题（包含番号）
+            title = link.get("title", "") or link.text.strip()
+            censored_id = title.split(" ")[0] if title else ""
 
             img_tag = item.select_one("img")
             img = img_tag.get("src", "") if img_tag else ""
@@ -70,8 +104,8 @@ class JavlibCrawler(BaseCrawler):
                     score = score_match.group(1)
 
             movies.append({
-                "code_36": vid[:6] if len(vid) >= 6 else vid,
-                "censored_id": title,
+                "code_36": vid,
+                "censored_id": censored_id,
                 "movie_title": title,
                 "movie_pic_cover": img,
                 "score": score,
@@ -82,10 +116,9 @@ class JavlibCrawler(BaseCrawler):
     async def crawl_movie(self, vid: str) -> dict | None:
         """爬取单部影片详情"""
         url = f"{self.base_url}?v={vid}"
-        try:
-            html = await self.fetch(url)
-        except Exception as e:
-            self.log.append(f"[ERROR] {url}: {e}")
+
+        html = await self._get_via_flaresolverr(url)
+        if not html:
             return None
 
         soup = BeautifulSoup(html, "lxml")
@@ -122,7 +155,7 @@ class JavlibCrawler(BaseCrawler):
                     usersowned = int(match.group(1))
 
         return {
-            "code_36": vid[:6] if len(vid) >= 6 else vid,
+            "code_36": vid,
             "censored_id": title_tag.text.strip(),
             "movie_title": title_tag.text.strip(),
             "score": score,

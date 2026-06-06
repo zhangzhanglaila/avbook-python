@@ -10,12 +10,25 @@ services:
       - DB_PASSWORD=avbook123
       - DB_NAME=avbook
       - HTTP_PROXY=http://host.docker.internal:7897
+      - HTTPS_PROXY=http://host.docker.internal:7897
+      - NO_PROXY=flaresolverr,mysql,localhost,127.0.0.1
       - AVMOO_HOST=avmoo.shop
       - JAVBUS_HOST=www.javbus.com
       - JAVLIB_HOST=www.javlibrary.com
+      - FLARESOLVERR_URL=http://flaresolverr:8191
     depends_on:
       mysql:
         condition: service_healthy
+      flaresolverr:
+        condition: service_started
+    restart: unless-stopped
+
+  flaresolverr:
+    image: ghcr.io/flaresolverr/flaresolverr:latest
+    ports:
+      - "8191:8191"
+    environment:
+      - LOG_LEVEL=info
     restart: unless-stopped
 
   mysql:
