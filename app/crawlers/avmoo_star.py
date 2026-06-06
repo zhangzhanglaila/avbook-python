@@ -137,11 +137,15 @@ class AvmooStarCrawler(BaseCrawler):
 
                 data = await self.crawl_star(star_id)
                 if data:
-                    star = AvmooStar(**data)
-                    self.db.merge(star)
-                    self.db.commit()
-                    count += 1
-                    self.log.append(f"[AVMOO Star] {count}/{max_count} - {data.get('star_name', '?')}")
+                    try:
+                        star = AvmooStar(**data)
+                        self.db.merge(star)
+                        self.db.commit()
+                        count += 1
+                        self.log.append(f"[AVMOO Star] {count}/{max_count} - {data.get('star_name', '?')}")
+                    except Exception as e:
+                        self.db.rollback()
+                        self.log.append(f"[AVMOO Star] 跳过 {star_id}: {str(e)[:50]}")
 
                 await asyncio.sleep(1)
 
