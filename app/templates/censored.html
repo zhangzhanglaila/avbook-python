@@ -10,41 +10,38 @@
 <script src="/static/avbook/jquery.masonry.min.js"></script>
 
 <div class="container-fluid" style="padding-top: 10px;">
+    {% if star %}
+    <div class="row" style="margin-bottom: 20px;">
+        <div class="col-md-2 col-xs-4 text-center">
+            {% if star.star_pic %}
+            <img src="https://pics.javcdn.pw/actress/{{ star.code_36 }}_a.jpg"
+                 style="width:100%; max-width:200px; border-radius:4px;"
+                 onerror="this.src='https://jp.netcdn.space/mono/actjpgs/{{ star.star_pic }}'">
+            {% else %}
+            <img src="https://pics.javcdn.pw/actress/{{ star.code_36 }}_a.jpg"
+                 style="width:100%; max-width:200px; border-radius:4px;"
+                 onerror="this.src='/static/avbook/nowprinting.gif'">
+            {% endif %}
+        </div>
+        <div class="col-md-10 col-xs-8">
+            <h3>{{ star.star_name }}</h3>
+            {% if star.star_birthday %}<p><strong>生日:</strong> {{ star.star_birthday }}</p>{% endif %}
+            {% if star.star_age %}<p><strong>年龄:</strong> {{ star.star_age }}</p>{% endif %}
+            {% if star.star_height %}<p><strong>身高:</strong> {{ star.star_height }}cm</p>{% endif %}
+            {% if star.star_cupsize %}<p><strong>罩杯:</strong> {{ star.star_cupsize }}</p>{% endif %}
+            {% if star.star_bust %}<p><strong>胸围:</strong> {{ star.star_bust }}cm</p>{% endif %}
+            {% if star.star_waist %}<p><strong>腰围:</strong> {{ star.star_waist }}cm</p>{% endif %}
+            {% if star.star_hip %}<p><strong>臀围:</strong> {{ star.star_hip }}cm</p>{% endif %}
+            {% if star.hometown %}<p><strong>出生地:</strong> {{ star.hometown }}</p>{% endif %}
+            {% if star.hobby %}<p><strong>爱好:</strong> {{ star.hobby }}</p>{% endif %}
+        </div>
+    </div>
+    <hr>
+    <h4>{{ star.star_name }} 的作品</h4>
+    {% endif %}
+
     <div class="row">
         <div id="waterfall" class="masonry" style="position: relative;">
-
-            {% if star %}
-            <div class="col-xs-12" style="margin-bottom: 20px; clear: both;">
-                <div class="row">
-                    <div class="col-md-2 col-xs-4 text-center">
-                        {% if star.star_pic %}
-                        <img src="https://pics.javcdn.pw/actress/{{ star.code_36 }}_a.jpg"
-                             style="width:100%; max-width:200px; border-radius:4px;"
-                             onerror="this.src='https://jp.netcdn.space/mono/actjpgs/{{ star.star_pic }}'">
-                        {% else %}
-                        <img src="https://pics.javcdn.pw/actress/{{ star.code_36 }}_a.jpg"
-                             style="width:100%; max-width:200px; border-radius:4px;"
-                             onerror="this.src='/static/avbook/nowprinting.gif'">
-                        {% endif %}
-                    </div>
-                    <div class="col-md-10 col-xs-8">
-                        <h3>{{ star.star_name }}</h3>
-                        {% if star.star_birthday %}<p><strong>生日:</strong> {{ star.star_birthday }}</p>{% endif %}
-                        {% if star.star_age %}<p><strong>年龄:</strong> {{ star.star_age }}</p>{% endif %}
-                        {% if star.star_height %}<p><strong>身高:</strong> {{ star.star_height }}cm</p>{% endif %}
-                        {% if star.star_cupsize %}<p><strong>罩杯:</strong> {{ star.star_cupsize }}</p>{% endif %}
-                        {% if star.star_bust %}<p><strong>胸围:</strong> {{ star.star_bust }}cm</p>{% endif %}
-                        {% if star.star_waist %}<p><strong>腰围:</strong> {{ star.star_waist }}cm</p>{% endif %}
-                        {% if star.star_hip %}<p><strong>臀围:</strong> {{ star.star_hip }}cm</p>{% endif %}
-                        {% if star.hometown %}<p><strong>出生地:</strong> {{ star.hometown }}</p>{% endif %}
-                        {% if star.hobby %}<p><strong>爱好:</strong> {{ star.hobby }}</p>{% endif %}
-                    </div>
-                </div>
-                <hr>
-                <h4>{{ star.star_name }} 的作品</h4>
-            </div>
-            {% endif %}
-
             {% for movie in movies %}
             <div class="item masonry-brick">
                 <a class="movie-box" target="_blank" href="/movie?censored_id={{ movie.censored_id }}&id={{ movie.code_36 }}">
