@@ -9,7 +9,8 @@ from fastapi import APIRouter, Query
 router = APIRouter(prefix="/qbt")
 
 # qBittorrent Web API 配置（从环境变量读取）
-QBT_HOST = os.getenv("QBT_HOST", "http://localhost:8080")
+# Docker 容器内需要用 host.docker.internal 访问宿主机
+QBT_HOST = os.getenv("QBT_HOST", "http://host.docker.internal:8080")
 QBT_USER = os.getenv("QBT_USER", "admin")
 QBT_PASS = os.getenv("QBT_PASS", "adminadmin")
 
