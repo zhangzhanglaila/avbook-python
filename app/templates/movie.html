@@ -104,6 +104,14 @@
             <p><span class="header" style="color:#ff9918;">系列:</span> <a href="/censored?Series={{ series.code_36 }}">{{ series.series_name }}</a></p>
             {% endif %}
 
+            {% if stars %}
+            <p><span class="header">演员:</span>
+                {% for star in stars %}
+                <span class="genre"><a href="/censored?st={{ star.code_36 }}">{{ star.star_name }}</a></span>
+                {% endfor %}
+            </p>
+            {% endif %}
+
             {% if genres %}
             <p><span class="header">类别:</span>
                 {% for genre in genres %}
