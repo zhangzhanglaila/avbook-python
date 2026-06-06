@@ -97,7 +97,7 @@ class AvmooCrawler(BaseCrawler):
                     href = a_tag.get("href", "")
                     match = re.search(r'/director/([a-f0-9]+)', href)
                     if match:
-                        director_id = match.group(1)[:6]
+                        director_id = match.group(1)
             elif "製作商:" in text or "制作商:" in text:
                 a_tag = p_tag.select_one("a[href*='/studio/']")
                 if a_tag:
@@ -105,7 +105,7 @@ class AvmooCrawler(BaseCrawler):
                     href = a_tag.get("href", "")
                     match = re.search(r'/studio/([a-f0-9]+)', href)
                     if match:
-                        studio_id = match.group(1)[:6]
+                        studio_id = match.group(1)
             elif "發行商:" in text or "发行商:" in text:
                 a_tag = p_tag.select_one("a[href*='/label/']")
                 if a_tag:
@@ -113,7 +113,7 @@ class AvmooCrawler(BaseCrawler):
                     href = a_tag.get("href", "")
                     match = re.search(r'/label/([a-f0-9]+)', href)
                     if match:
-                        label_id = match.group(1)[:6]
+                        label_id = match.group(1)
             elif "系列:" in text:
                 a_tag = p_tag.select_one("a[href*='/series/']")
                 if a_tag:
@@ -121,14 +121,14 @@ class AvmooCrawler(BaseCrawler):
                     href = a_tag.get("href", "")
                     match = re.search(r'/series/([a-f0-9]+)', href)
                     if match:
-                        series_id = match.group(1)[:6]
+                        series_id = match.group(1)
             elif "類別:" in text or "类别:" in text:
                 for a_tag in p_tag.select("a[href*='/genre/']"):
                     genre_name = a_tag.text.strip()
                     href = a_tag.get("href", "")
                     match = re.search(r'/genre/([a-f0-9]+)', href)
                     if match:
-                        genre_id = match.group(1)[:6]
+                        genre_id = match.group(1)
                         genres.append(genre_name)
                         genre_ids.append(genre_id)
 
@@ -140,13 +140,17 @@ class AvmooCrawler(BaseCrawler):
                 href = a_tag.get("href", "")
                 match = re.search(r'/star/([a-f0-9]+)', href)
                 if match:
-                    star_id = match.group(1)[:6]
+                    star_id = match.group(1)
                     stars.append(star_name)
                     star_ids.append(star_id)
 
         # 类型和演员用括号格式存储
         genre_str = "".join([f"[{g}]" for g in genre_ids])
         star_str = "".join([f"[{s}]" for s in star_ids])
+
+        # 只返回完整数据（必须有识别码、标题、封面）
+        if not censored_id or not title or not cover:
+            return None
 
         return {
             "code_36": movie_id,
