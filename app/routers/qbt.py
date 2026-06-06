@@ -16,30 +16,12 @@ QBT_PASS = os.getenv("QBT_PASS", "adminadmin")
 
 async def get_qbt_client() -> httpx.AsyncClient:
     """获取已登录的 qBittorrent 客户端"""
-    import os
-    # qBittorrent 是本地服务，不走代理
-    old_proxy = os.environ.pop('HTTP_PROXY', None)
-    old_https_proxy = os.environ.pop('HTTPS_PROXY', None)
-
-    client = httpx.AsyncClient(verify=False, timeout=10.0)
+    # qBittorrent 是本地服务，显式不走代理
+    client = httpx.AsyncClient(verify=False, timeout=10.0, proxies={})
 
     # 登录获取 cookie
     login_url = f"{QBT_HOST}/api/v2/auth/login"
-    try:
-        await client.post(login_url, data={"username": QBT_USER, "password": QBT_PASS})
-    except Exception as e:
-        # 恢复代理设置
-        if old_proxy:
-            os.environ['HTTP_PROXY'] = old_proxy
-        if old_https_proxy:
-            os.environ['HTTPS_PROXY'] = old_https_proxy
-        raise e
-
-    # 恢复代理设置
-    if old_proxy:
-        os.environ['HTTP_PROXY'] = old_proxy
-    if old_https_proxy:
-        os.environ['HTTPS_PROXY'] = old_https_proxy
+    await client.post(login_url, data={"username": QBT_USER, "password": QBT_PASS})
 
     return client
 
