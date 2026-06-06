@@ -57,11 +57,13 @@ async def get_magnetlinks(
     for mag in magnets:
         hd_badge = '<span class="label label-primary">HD</span> ' if mag.have_hd else ""
         sub_badge = '<span class="label label-warning">字幕</span> ' if mag.have_sub else ""
+        magnet_link = f"magnet:?xt=urn:btih:{mag.magnet_xt}"
         html += f"""
         <tr>
-            <td>{hd_badge}{sub_badge}<a href="magnet:?xt=urn:btih:{mag.magnet_xt}">{mag.magnet_name}</a></td>
+            <td>{hd_badge}{sub_badge}<a href="{magnet_link}">{mag.magnet_name}</a></td>
             <td style="text-align:center;white-space:nowrap">{mag.magnet_type}</td>
             <td style="text-align:center;white-space:nowrap">{mag.magnet_date}</td>
+            <td style="text-align:center;white-space:nowrap"><button class="btn btn-xs btn-default" onclick="navigator.clipboard.writeText('{magnet_link}');this.innerText='已复制';setTimeout(()=>this.innerText='复制',2000)">复制</button></td>
         </tr>
         """
     return html
