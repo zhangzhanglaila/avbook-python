@@ -158,8 +158,14 @@ async def actresses_list(
     page: int = Query(1, ge=1),
 ):
     per_page = 30
-    total = db.query(func.count(AvmooStar.code_36)).scalar()
-    stars = db.query(AvmooStar).order_by(AvmooStar.file_num.desc()).offset((page - 1) * per_page).limit(per_page).all()
+    # 只查询有头像的女优
+    query = db.query(AvmooStar).filter(
+        AvmooStar.star_pic.isnot(None),
+        AvmooStar.star_pic != "",
+        AvmooStar.star_pic.notlike("%nowprinting%")
+    )
+    total = query.count()
+    stars = query.order_by(AvmooStar.file_num.desc()).offset((page - 1) * per_page).limit(per_page).all()
     total_pages = (total + per_page - 1) // per_page
 
     return templates.TemplateResponse("actresses.html", {

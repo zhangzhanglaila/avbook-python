@@ -55,11 +55,13 @@ class AvmooStarCrawler(BaseCrawler):
         if not name:
             return None
 
-        # 头像
+        # 头像（没有头像则跳过）
         pic = ""
         img_tag = soup.select_one(".photo-frame img")
         if img_tag:
             pic = img_tag.get("src", "")
+        if not pic or "nowprinting" in pic:
+            return None  # 没有头像，跳过
 
         # 详细信息
         birthday = ""
