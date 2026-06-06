@@ -101,6 +101,7 @@ async def movie_detail(
         "javlib": javlib,
         "genres": genres,
         "related": related,
+        "gid": javbus_movie.gid if javbus_movie else "",
     })
 
 

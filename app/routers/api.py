@@ -2,7 +2,7 @@ import asyncio
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 from app.database import get_db
-from app.models import AvmooMovie, JavbusMagnet
+from app.models import AvmooMovie, JavbusMovie, JavbusMagnet
 
 router = APIRouter(prefix="/api")
 
@@ -39,6 +39,13 @@ async def get_magnetlinks(
     query = db.query(JavbusMagnet)
     if gid:
         query = query.filter(JavbusMagnet.gid == gid)
+    elif censored_id:
+        # 通过 censored_id 查找 gid
+        javbus_movie = db.query(JavbusMovie).filter(JavbusMovie.censored_id == censored_id).first()
+        if javbus_movie and javbus_movie.gid:
+            query = query.filter(JavbusMagnet.gid == javbus_movie.gid)
+        else:
+            return ""
     magnets = query.order_by(JavbusMagnet.have_hd.desc(), JavbusMagnet.magnet_type.desc()).all()
 
     html = ""
