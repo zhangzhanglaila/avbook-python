@@ -103,14 +103,15 @@ class JavbusMovie(Base):
 
 class JavbusMagnet(Base):
     __tablename__ = "avbook_javbus_magnet"
-    magnet_xt = Column(String(100), primary_key=True)
-    gid = Column(String(20), primary_key=True)
-    magnet_name = Column(String(500))
-    magnet_type = Column(String(50))
-    magnet_date = Column(String(30))
+    magnet_xt = Column(String(64), primary_key=True)
+    gid = Column(String(16), primary_key=True)
+    censored_id = Column(String(64))
+    magnet_name = Column(String(1024))
+    magnet_type = Column(String(32))
+    magnet_date = Column(String(32))
     have_hd = Column(Integer, default=0)
     have_sub = Column(Integer, default=0)
-    download_status = Column(Integer, default=0)
+    have_down = Column(Integer, default=0)
 
 
 class JavlibMovie(Base):

@@ -128,7 +128,7 @@ class JavbusCrawler(BaseCrawler):
             "movie_title": title,
         }
 
-    async def crawl_magnet(self, gid: str) -> list[dict]:
+    async def crawl_magnet(self, gid: str, censored_id: str = "") -> list[dict]:
         """通过 gid 爬取磁力链接"""
         if not gid:
             return []
@@ -173,6 +173,7 @@ class JavbusCrawler(BaseCrawler):
             magnets.append({
                 "magnet_xt": xt_match.group(1),
                 "gid": gid,
+                "censored_id": censored_id,
                 "magnet_name": name,
                 "magnet_type": size,
                 "magnet_date": date,
@@ -228,7 +229,7 @@ class JavbusCrawler(BaseCrawler):
                 self.db.commit()
 
                 # 爬取磁力链接
-                magnets = await self.crawl_magnet(movie_data.get("gid", ""))
+                magnets = await self.crawl_magnet(movie_data.get("gid", ""), censored_id)
                 for mag_data in magnets:
                     magnet = JavbusMagnet(**mag_data)
                     self.db.merge(magnet)
