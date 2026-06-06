@@ -145,15 +145,26 @@ python run.py
 
 ### 方式二：命令行
 
-```bash
-# Docker 环境
-docker exec avbook-python-app-1 python -m app.crawlers.cli avmoo --max 10
+在本地 CMD 或 PowerShell 中执行（不需要进入 Docker 容器）：
 
-# 本地环境
-python -m app.crawlers.cli avmoo --max 10
-python -m app.crawlers.cli javbus --max 10
-python -m app.crawlers.cli javlib --max 5
+```bash
+# 爬取 AVMOO 影片信息
+docker exec avbook-python-app-1 python -m app.crawlers.cli avmoo --max 100
+
+# 爬取 AVMOO 女优详情
+docker exec avbook-python-app-1 python -m app.crawlers.cli star --max 100
+
+# 爬取导演/片商/发行商/系列名称
+docker exec avbook-python-app-1 python -m app.crawlers.cli detail --max 100
+
+# 爬取 JavBus 磁力链接
+docker exec avbook-python-app-1 python -m app.crawlers.cli javbus --max 100
+
+# 爬取 JAVLibrary 评分数据
+docker exec avbook-python-app-1 python -m app.crawlers.cli javlib --max 100
 ```
+
+建议执行顺序：avmoo → star → detail → javbus → javlib
 
 ## 常见问题
 
