@@ -11,7 +11,7 @@ services:
       - DB_NAME=avbook
       - HTTP_PROXY=http://host.docker.internal:7897
       - HTTPS_PROXY=http://host.docker.internal:7897
-      - NO_PROXY=flaresolverr,mysql,localhost,127.0.0.1
+      - NO_PROXY=flaresolverr,mysql,localhost,127.0.0.1,host.docker.internal
       - AVMOO_HOST=avmoo.shop
       - JAVBUS_HOST=www.javbus.com
       - JAVLIB_HOST=www.javlibrary.com
