@@ -10,6 +10,29 @@
 <script src="/static/avbook/jquery.masonry.min.js"></script>
 
 <div class="container-fluid">
+    {% if stars %}
+    <div class="row" style="margin-bottom: 20px;">
+        <div class="col-xs-12">
+            <h4>匹配的演员</h4>
+            <div class="row">
+                {% for s in stars %}
+                <div class="col-xs-4 col-md-2 text-center" style="margin-bottom: 15px;">
+                    <a href="/censored?st={{ s.code_36 }}">
+                        <div class="photo-frame">
+                            <img src="https://pics.javcdn.pw/actress/{{ s.code_36 }}_a.jpg"
+                                 style="width:100%; height:auto;"
+                                 onerror="this.src='/static/avbook/nowprinting.gif'">
+                        </div>
+                        <div>{{ s.star_name }}</div>
+                    </a>
+                </div>
+                {% endfor %}
+            </div>
+            <hr>
+        </div>
+    </div>
+    {% endif %}
+
     <div class="row">
         <div id="waterfall" class="masonry" style="position: relative;">
 
