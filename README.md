@@ -105,6 +105,18 @@ docker-compose up -d
 | 重启 | `docker-compose restart` |
 | 爬虫 | `docker exec avbook-python-app-1 python -m app.crawlers.cli avmoo --max 10` |
 
+#### 导入 Laragon 数据
+
+如果已有 Laragon 版本，可以导入数据：
+
+```bash
+# 从 Laragon 导出
+"D:\laragon\bin\mysql\mysql-5.7.24-winx64\bin\mysqldump.exe" -u root avbook > laragon_data.sql
+
+# 导入 Docker
+docker exec -i avbook-python-mysql-1 mysql -u root -pavbook123 avbook < laragon_data.sql
+```
+
 ### 方式二：手动部署
 
 ```bash
