@@ -46,32 +46,32 @@
         </div>
     </div>
 
-    <!-- 女优列表 - 多列 -->
-    <div style="display:flex; flex-wrap:wrap; gap:0;">
+    <!-- 女优列表 -->
+    <div class="row" style="margin:0 -8px;">
         {% for star in stars %}
-        <a href="/censored?st={{ star.code_36 }}" style="display:flex; align-items:center; padding:8px 5px; text-decoration:none; color:inherit; width:calc(50% - 0px); box-sizing:border-box; border-bottom:1px solid #f0f0f0;">
-            <div style="width:60px; height:60px; border-radius:50%; overflow:hidden; flex-shrink:0; background:#f0f0f0; box-shadow:0 1px 3px rgba(0,0,0,0.15);">
-                {% if star.javbus_star_id %}
-                <img src="https://www.javbus.com/pics/actress/{{ star.javbus_star_id }}_a.jpg"
-                     alt="{{ star.star_name }}"
-                     style="width:100%; height:100%; object-fit:cover;"
-                     onerror="this.onerror=null;this.src='{{ star.star_pic }}';">
-                {% else %}
-                <img src="{{ star.star_pic }}"
-                     alt="{{ star.star_name }}"
-                     style="width:100%; height:100%; object-fit:cover;"
-                     onerror="this.src='/static/avbook/nowprinting.gif'">
-                {% endif %}
-            </div>
-            <div style="margin-left:10px; flex:1; min-width:0; overflow:hidden;">
-                <div style="font-size:14px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">{{ star.star_name }}</div>
-                <div style="font-size:11px; color:#999; margin-top:1px;">
-                    {% if star.star_height %}{{ star.star_height }}cm{% endif %}
-                    {% if star.star_cupsize %} · {{ star.star_cupsize }}cup{% endif %}
-                    {% if star.star_age %} · {{ star.star_age }}歲{% endif %}
+        <div class="col-xs-6 col-sm-4 col-md-3" style="padding:0 8px; margin-bottom:15px;">
+            <a href="/censored?st={{ star.code_36 }}" class="box-item star" style="display:flex; align-items:center; padding:10px; background:#fff; border-radius:8px; box-shadow:0 1px 3px rgba(0,0,0,0.1); text-decoration:none; color:inherit;">
+                <div class="avatar" style="width:64px; height:64px; border-radius:50%; overflow:hidden; flex-shrink:0; background:#f0f0f0;">
+                    {% if star.javbus_star_id %}
+                    <img src="https://www.javbus.com/pics/actress/{{ star.javbus_star_id }}_a.jpg"
+                         style="width:100%; height:100%; object-fit:cover;"
+                         onerror="this.onerror=null;this.src='{{ star.star_pic }}';">
+                    {% else %}
+                    <img src="{{ star.star_pic }}"
+                         style="width:100%; height:100%; object-fit:cover;"
+                         onerror="this.src='/static/avbook/nowprinting.gif'">
+                    {% endif %}
                 </div>
-            </div>
-        </a>
+                <div class="detail" style="margin-left:12px; flex:1; min-width:0; overflow:hidden;">
+                    <div class="name" style="font-size:14px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">{{ star.star_name }}</div>
+                    <div style="font-size:11px; color:#999; margin-top:2px;">
+                        {% if star.star_height %}{{ star.star_height }}cm{% endif %}
+                        {% if star.star_cupsize %} · {{ star.star_cupsize }}cup{% endif %}
+                        {% if star.star_age %} · {{ star.star_age }}歲{% endif %}
+                    </div>
+                </div>
+            </a>
+        </div>
         {% endfor %}
     </div>
 
