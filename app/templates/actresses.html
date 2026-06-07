@@ -3,13 +3,12 @@
 
 {% block content %}
 <div class="container" style="padding-top: 10px;">
-    <h3>女優 <small class="text-muted">{{ total }} 位</small></h3>
-    <hr>
+    <h3 style="margin-bottom:5px;">女優 <small class="text-muted">{{ total }} 位</small></h3>
 
     <!-- 筛选器 -->
-    <div class="row" style="margin-bottom: 15px;">
+    <div class="row" style="margin-bottom:15px;">
         <div class="col-xs-6 col-sm-3">
-            <select class="form-control" id="filter-cup" onchange="applyFilters()">
+            <select class="form-control input-sm" id="filter-cup" onchange="applyFilters()">
                 <option value="">罩杯</option>
                 {% for c in ['A','B','C','D','E','F','G','H','I','J'] %}
                 <option value="{{ c }}" {% if cup == c %}selected{% endif %}>{{ c }} cup</option>
@@ -17,9 +16,9 @@
             </select>
         </div>
         <div class="col-xs-6 col-sm-3">
-            <select class="form-control" id="filter-height" onchange="applyFilters()">
+            <select class="form-control input-sm" id="filter-height" onchange="applyFilters()">
                 <option value="">身高</option>
-                <option value="150" {% if height == '150' %}selected{% endif %}>~154cm</option>
+                <option value="150" {% if height == '150' %}selected{% endif %}>&le;154cm</option>
                 <option value="155" {% if height == '155' %}selected{% endif %}>155-159cm</option>
                 <option value="160" {% if height == '160' %}selected{% endif %}>160-164cm</option>
                 <option value="165" {% if height == '165' %}selected{% endif %}>165-169cm</option>
@@ -28,7 +27,7 @@
             </select>
         </div>
         <div class="col-xs-6 col-sm-3">
-            <select class="form-control" id="filter-age" onchange="applyFilters()">
+            <select class="form-control input-sm" id="filter-age" onchange="applyFilters()">
                 <option value="">年齡</option>
                 <option value="20" {% if age == '20' %}selected{% endif %}>&lt;25歲</option>
                 <option value="25" {% if age == '25' %}selected{% endif %}>25-29歲</option>
@@ -38,7 +37,7 @@
             </select>
         </div>
         <div class="col-xs-6 col-sm-3">
-            <select class="form-control" id="filter-sort" onchange="applyFilters()">
+            <select class="form-control input-sm" id="filter-sort" onchange="applyFilters()">
                 <option value="name" {% if sort == 'name' %}selected{% endif %}>按名字</option>
                 <option value="videos" {% if sort == 'videos' %}selected{% endif %}>按影片數</option>
                 <option value="height" {% if sort == 'height' %}selected{% endif %}>按身高</option>
@@ -47,37 +46,39 @@
     </div>
 
     <!-- 女优列表 -->
-    <div class="row" style="margin:0 -8px;">
-        {% for star in stars %}
-        <div class="col-xs-6 col-sm-4 col-md-3" style="padding:0 8px; margin-bottom:15px;">
-            <a href="/censored?st={{ star.code_36 }}" class="box-item star" style="display:flex; align-items:center; padding:10px; background:#fff; border-radius:8px; box-shadow:0 1px 3px rgba(0,0,0,0.1); text-decoration:none; color:inherit;">
-                <div class="avatar" style="width:64px; height:64px; border-radius:50%; overflow:hidden; flex-shrink:0; background:#f0f0f0;">
-                    {% if star.javbus_star_id %}
-                    <img src="https://www.javbus.com/pics/actress/{{ star.javbus_star_id }}_a.jpg"
-                         style="width:100%; height:100%; object-fit:cover;"
-                         onerror="this.onerror=null;this.src='{{ star.star_pic }}';">
-                    {% else %}
-                    <img src="{{ star.star_pic }}"
-                         style="width:100%; height:100%; object-fit:cover;"
-                         onerror="this.src='/static/avbook/nowprinting.gif'">
-                    {% endif %}
-                </div>
-                <div class="detail" style="margin-left:12px; flex:1; min-width:0; overflow:hidden;">
-                    <div class="name" style="font-size:14px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">{{ star.star_name }}</div>
-                    <div style="font-size:11px; color:#999; margin-top:2px;">
-                        {% if star.star_height %}{{ star.star_height }}cm{% endif %}
-                        {% if star.star_cupsize %} · {{ star.star_cupsize }}cup{% endif %}
-                        {% if star.star_age %} · {{ star.star_age }}歲{% endif %}
+    <div style="background:#f5f5f5; border-radius:8px; padding:15px;">
+        <div class="row" style="margin:0 -10px;">
+            {% for star in stars %}
+            <div class="col-xs-6 col-md-4 col-lg-3" style="padding:0 10px; margin-bottom:20px;">
+                <a href="/censored?st={{ star.code_36 }}" style="display:flex; align-items:center; padding:12px; background:#fff; border-radius:8px; text-decoration:none; color:inherit; box-shadow:0 1px 2px rgba(0,0,0,0.08);">
+                    <div style="width:72px; height:72px; border-radius:50%; overflow:hidden; flex-shrink:0; background:#e0e0e0;">
+                        {% if star.javbus_star_id %}
+                        <img src="https://www.javbus.com/pics/actress/{{ star.javbus_star_id }}_a.jpg"
+                             style="width:100%; height:100%; object-fit:cover;"
+                             onerror="this.onerror=null;this.src='{{ star.star_pic }}';">
+                        {% else %}
+                        <img src="{{ star.star_pic }}"
+                             style="width:100%; height:100%; object-fit:cover;"
+                             onerror="this.src='/static/avbook/nowprinting.gif'">
+                        {% endif %}
                     </div>
-                </div>
-            </a>
+                    <div style="margin-left:12px; flex:1; min-width:0; overflow:hidden;">
+                        <div style="font-size:14px; font-weight:600; color:#333; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">{{ star.star_name }}</div>
+                        <div style="font-size:12px; color:#888; margin-top:3px;">
+                            {% if star.star_height %}{{ star.star_height }}cm{% endif %}
+                            {% if star.star_cupsize %} · {{ star.star_cupsize }}cup{% endif %}
+                            {% if star.star_age %} · {{ star.star_age }}歲{% endif %}
+                        </div>
+                    </div>
+                </a>
+            </div>
+            {% endfor %}
         </div>
-        {% endfor %}
     </div>
 
     <!-- 分页 -->
     {% if total_pages > 1 %}
-    <div class="text-center">
+    <div class="text-center" style="margin-top:20px;">
         <ul class="pagination">
             {% if page > 1 %}
             <li><a href="/actresses?page={{ page - 1 }}&sort={{ sort }}&cup={{ cup }}&height={{ height }}&age={{ age }}">&laquo;</a></li>
@@ -96,6 +97,8 @@
             {% endif %}
         </ul>
         <div style="margin-bottom:20px;">
+            <span>共 {{ total }} 位，{{ total_pages }} 頁</span>
+            &nbsp;&nbsp;
             <span>跳轉到第 <input type="number" id="page-jump" min="1" max="{{ total_pages }}" value="{{ page }}" style="width:60px; text-align:center; border:1px solid #ccc; border-radius:3px; padding:2px 4px;"> 頁
             <button class="btn btn-sm btn-default" onclick="var p=document.getElementById('page-jump').value;if(p>=1&&p<={{ total_pages }}){window.location.href='/actresses?page='+p+'&sort={{ sort }}&cup={{ cup }}&height={{ height }}&age={{ age }}';}">GO</button></span>
         </div>
