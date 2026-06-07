@@ -199,9 +199,19 @@ async def genre_page(
     db: Session = Depends(get_db),
 ):
     genres = db.query(AvmooGenre).all()
+    # 按大类分组
+    category_order = ["主題", "角色", "服裝", "體型", "行為", "玩法", "類別"]
+    grouped = {cat: [] for cat in category_order}
+    for g in genres:
+        cat = getattr(g, 'genre_category', '') or ''
+        if cat in grouped:
+            grouped[cat].append(g)
+        else:
+            grouped.setdefault("其他", []).append(g)
     return templates.TemplateResponse("genre.html", {
         "request": request,
-        "genres": genres,
+        "grouped_genres": grouped,
+        "category_order": category_order,
     })
 
 

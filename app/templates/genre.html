@@ -5,13 +5,40 @@
 <h3>類別</h3>
 <hr>
 
-<div class="row">
-    {% for genre in genres %}
-    <div class="col-xs-6 col-md-4 col-lg-3">
-        <a href="/censored?gc={{ genre.genre_code }}" class="btn btn-default btn-block" style="margin-bottom:5px;">
-            {{ genre.genre_dsce }}
-        </a>
+{% for cat in category_order %}
+    {% if grouped_genres.get(cat) %}
+    <div class="panel panel-default" style="margin-bottom: 15px;">
+        <div class="panel-heading" style="cursor:pointer;" data-toggle="collapse" data-target="#cat-{{ loop.index }}">
+            <h4 style="margin:0;">
+                <span class="glyphicon glyphicon-chevron-down" style="font-size:12px;"></span>
+                {{ cat }}
+                <small class="text-muted">({{ grouped_genres[cat]|length }})</small>
+            </h4>
+        </div>
+        <div id="cat-{{ loop.index }}" class="panel-body collapse in">
+            <div class="row">
+                {% for genre in grouped_genres[cat] %}
+                <div class="col-xs-6 col-md-4 col-lg-3">
+                    <a href="/censored?gc={{ genre.genre_code }}" class="btn btn-default btn-block" style="margin-bottom:5px; text-align:left; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+                        {{ genre.genre_dsce }}
+                    </a>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
     </div>
-    {% endfor %}
-</div>
+    {% endif %}
+{% endfor %}
+
+<script>
+$(function(){
+    // Click to toggle collapse
+    $('.panel-heading').click(function(){
+        var target = $(this).data('target');
+        $(target).collapse('toggle');
+        var icon = $(this).find('.glyphicon');
+        icon.toggleClass('glyphicon-chevron-down glyphicon-chevron-right');
+    });
+});
+</script>
 {% endblock %}

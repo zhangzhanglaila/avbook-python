@@ -85,6 +85,7 @@ class AvmooGenre(Base):
     __tablename__ = "avbook_avmoo_genre"
     genre_code = Column(String(20), primary_key=True)
     genre_dsce = Column(String(100))
+    genre_category = Column(String(20))
 
 
 class JavbusMovie(Base):
