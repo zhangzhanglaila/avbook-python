@@ -27,7 +27,7 @@
                 </div>
             </div>
             <ul class="nav navbar-nav">
-                <li class="active"><a href="/censored?mg=1">有碼</a></li>
+                <li><a href="/censored">有碼</a></li>
 
                 <li><a href="/genre">類別</a></li>
                 <li><a href="/actresses">女優</a></li>
@@ -46,6 +46,17 @@
         </div>
     </div>
 </nav>
+<script>
+$(function(){
+    var path = window.location.pathname;
+    $('.navbar-nav li a').each(function(){
+        var href = $(this).attr('href');
+        if (href && path === href.split('?')[0]) {
+            $(this).parent().addClass('active');
+        }
+    });
+});
+</script>
 
 <script>
     function ShowTip(tip, type) {
