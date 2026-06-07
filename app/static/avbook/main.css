@@ -115,3 +115,13 @@
 .item-tag {
 	white-space:nowrap;
 	}
+
+/* Movie title in list - prevent truncation */
+.movie-title-text {
+    display: block;
+    max-height: 2.4em;
+    overflow: hidden;
+    line-height: 1.2;
+    font-size: 13px;
+    word-break: break-all;
+}

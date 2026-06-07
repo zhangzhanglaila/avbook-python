@@ -29,6 +29,14 @@ async def movie_list(
     per_page = 30
     query = db.query(AvmooMovie)
 
+    # 按分类筛选
+    gc = request.query_params.get("gc", "")
+    genre_info = None
+    if gc:
+        genre_info = db.query(AvmooGenre).filter(AvmooGenre.genre_code == gc).first()
+        if genre_info:
+            query = query.filter(AvmooMovie.Genre.ilike(f"%{gc}%"))
+
     # 按演员筛选
     star_id = request.query_params.get("st", "")
     star_info = None
@@ -55,6 +63,13 @@ async def movie_list(
     movies = query.order_by(AvmooMovie.code_10.desc()).offset((page - 1) * per_page).limit(per_page).all()
     total_pages = (total + per_page - 1) // per_page
 
+    # 构建标题
+    title = ""
+    if genre_info:
+        title = genre_info.genre_dsce
+    elif star_info:
+        title = star_info.star_name
+
     return templates.TemplateResponse("censored.html", {
         "request": request,
         "movies": movies,
@@ -62,8 +77,10 @@ async def movie_list(
         "total_pages": total_pages,
         "total": total,
         "search": search,
-        "title": "",
+        "title": title,
         "star": star_info,
+        "genre": genre_info,
+        "gc": gc,
         "stars": [],
     })
 
@@ -158,13 +175,11 @@ async def actresses_list(
     page: int = Query(1, ge=1),
 ):
     per_page = 30
-    # 只查询有头像且有影片的女优
+    # 查询有头像的女优（file_num 目前全为0，不过滤）
     query = db.query(AvmooStar).filter(
         AvmooStar.star_pic.isnot(None),
         AvmooStar.star_pic != "",
         AvmooStar.star_pic.notlike("%nowprinting%"),
-        AvmooStar.file_num.isnot(None),
-        AvmooStar.file_num > 0
     )
     total = query.count()
     stars = query.order_by(AvmooStar.file_num.desc()).offset((page - 1) * per_page).limit(per_page).all()

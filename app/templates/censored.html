@@ -10,18 +10,18 @@
 <script src="/static/avbook/jquery.masonry.min.js"></script>
 
 <div class="container" style="padding-top: 10px;">
+    {% if genre %}
+    <div class="row" style="margin-bottom: 20px; background: #fff; padding: 15px 20px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.1);">
+        <h3 style="margin: 0;"><span class="glyphicon glyphicon-tag"></span> {{ genre.genre_dsce }} <small>共 {{ total }} 部影片</small></h3>
+    </div>
+    {% endif %}
+
     {% if star %}
     <div class="row" style="margin-bottom: 30px; background: #fff; padding: 20px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.1);">
         <div class="col-md-3 col-xs-5 text-center">
-            {% if star.star_pic %}
-            <img src="https://pics.javcdn.pw/actress/{{ star.code_36 }}_a.jpg"
-                 style="width:100%; max-width:250px; border-radius: 8px;"
-                 onerror="this.src='https://jp.netcdn.space/mono/actjpgs/{{ star.star_pic }}'">
-            {% else %}
-            <img src="https://pics.javcdn.pw/actress/{{ star.code_36 }}_a.jpg"
+            <img src="{{ star.star_pic }}"
                  style="width:100%; max-width:250px; border-radius: 8px;"
                  onerror="this.src='/static/avbook/nowprinting.gif'">
-            {% endif %}
         </div>
         <div class="col-md-9 col-xs-7">
             <h2 style="margin-top: 0;">{{ star.star_name }}</h2>
@@ -53,18 +53,13 @@
                              title="{{ movie.movie_title }}">
                     </div>
                     <div class="photo-info">
-                        <span title="{{ movie.movie_title }}">
-                            {{ movie.movie_title | replace(movie.censored_id, '') | truncate(20) }}
-                            <br>
-                            <div class="item-tag">
-                                {% if movie.have_hd %}<span class="btn btn-mini-new btn-primary disabled">高清</span>{% endif %}
-                                {% if movie.have_sub %}<span class="btn btn-mini-new btn-warning disabled">字幕</span>{% endif %}
-                                {% if movie.owned %}<span class="btn btn-mini-new btn-success disabled">已拥有</span>{% endif %}
-                                {% if movie.favorite %}<span class="btn btn-mini-new btn-danger disabled">已收藏</span>{% endif %}
-                            </div>
-                            <date>{{ movie.censored_id }}</date>
-                            <date>{{ movie.release_date }}</date>
+                        <span class="movie-title-text" title="{{ movie.movie_title }}">{{ movie.movie_title | replace(movie.censored_id, '') | trim }}</span>
+                        <span class="item-tag">
+                            {% if movie.have_hd %}<span class="btn btn-mini-new btn-primary disabled">HD</span>{% endif %}
+                            {% if movie.have_sub %}<span class="btn btn-mini-new btn-warning disabled">字幕</span>{% endif %}
                         </span>
+                        <date>{{ movie.censored_id }}</date>
+                        <date>{{ movie.release_date }}</date>
                     </div>
                 </a>
             </div>
@@ -86,22 +81,28 @@
 <div class="text-center hidden-xs">
     <ul class="pagination pagination-lg">
         {% if page > 1 %}
-        <li><a href="/censored?page={{ page - 1 }}{% if search %}&search={{ search }}{% endif %}" rel="prev">上一頁</a></li>
+        <li><a href="/censored?page={{ page - 1 }}{% if search %}&search={{ search }}{% endif %}{% if gc %}&gc={{ gc }}{% endif %}{% if star %}&st={{ star.code_36 }}{% endif %}" rel="prev">上一頁</a></li>
         {% endif %}
 
         {% for p in range(1, total_pages + 1) %}
             {% if p == page %}
             <li class="active"><span>{{ p }}</span></li>
             {% elif p <= 3 or p > total_pages - 3 or (p >= page - 2 and p <= page + 2) %}
-            <li><a href="/censored?page={{ p }}{% if search %}&search={{ search }}{% endif %}">{{ p }}</a></li>
+            <li><a href="/censored?page={{ p }}{% if search %}&search={{ search }}{% endif %}{% if gc %}&gc={{ gc }}{% endif %}{% if star %}&st={{ star.code_36 }}{% endif %}">{{ p }}</a></li>
+            {% elif p == 4 or p == total_pages - 3 %}
+            <li class="disabled"><span>...</span></li>
             {% endif %}
         {% endfor %}
 
         {% if page < total_pages %}
-        <li><a href="/censored?page={{ page + 1 }}{% if search %}&search={{ search }}{% endif %}" rel="next">下一頁</a></li>
+        <li><a href="/censored?page={{ page + 1 }}{% if search %}&search={{ search }}{% endif %}{% if gc %}&gc={{ gc }}{% endif %}{% if star %}&st={{ star.code_36 }}{% endif %}" rel="next">下一頁</a></li>
         {% endif %}
     </ul>
-    <br>
-    總數：{{ total }}<br><br>
+    <div style="margin-top:10px; margin-bottom:20px;">
+        <span>共 {{ total }} 部，{{ total_pages }} 頁</span>
+        &nbsp;&nbsp;
+        <span>跳轉到第 <input type="number" id="page-jump" min="1" max="{{ total_pages }}" value="{{ page }}" style="width:60px; text-align:center; border:1px solid #ccc; border-radius:3px; padding:2px 4px;"> 頁
+        <button class="btn btn-sm btn-default" onclick="var p=document.getElementById('page-jump').value;if(p>=1&&p<={{ total_pages }}){window.location.href='/censored?page='+p+'{% if search %}&search={{ search }}{% endif %}{% if gc %}&gc={{ gc }}{% endif %}{% if star %}&st={{ star.code_36 }}{% endif %}';}">GO</button></span>
+    </div>
 </div>
 {% endblock %}
