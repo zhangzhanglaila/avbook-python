@@ -3,7 +3,7 @@ import re
 import os
 from bs4 import BeautifulSoup
 from app.crawlers.base import BaseCrawler
-from app.models import JavbusMovie, JavbusMagnet
+from app.models import JavbusMovie, JavbusMagnet, JavbusStar
 
 
 class JavbusCrawler(BaseCrawler):
@@ -29,7 +29,6 @@ class JavbusCrawler(BaseCrawler):
                     resp = await client.get(url, follow_redirects=True)
                     if resp.status_code == 200:
                         html = resp.text
-                        # 检查是否是验证页面
                         if "driver-verify" in html:
                             self.log.append(f"[JavBus] {domain} 需要验证，跳过")
                             continue
@@ -55,10 +54,8 @@ class JavbusCrawler(BaseCrawler):
                 resp = await client.get(url, follow_redirects=True)
                 html = resp.text
 
-                # 检查是否是验证页面
                 if "driver-verify" in html:
                     self.log.append(f"[JavBus] 第 {page} 页需要验证，尝试绕过...")
-                    # 尝试直接访问特定影片页面
                     return []
 
                 if resp.status_code != 200:
@@ -73,7 +70,6 @@ class JavbusCrawler(BaseCrawler):
 
         for item in soup.select("a.movie-box"):
             href = item.get("href", "")
-            # 支持多种 URL 格式
             match = re.search(r'/([A-Z]+-\d+)', href)
             if not match:
                 continue
@@ -94,8 +90,7 @@ class JavbusCrawler(BaseCrawler):
         return movies
 
     async def crawl_movie(self, censored_id: str) -> dict | None:
-        """爬取单部影片详情和 gid"""
-        # 尝试多种 URL 格式
+        """爬取单部影片完整详情（含 gid、封面、日期、导演、类别、演员等）"""
         urls = [
             f"{self.base_url}{censored_id}",
             f"{self.base_url}{censored_id.replace('-', '_')}",
@@ -106,7 +101,7 @@ class JavbusCrawler(BaseCrawler):
             try:
                 html = await self.fetch(url)
                 break
-            except Exception as e:
+            except Exception:
                 continue
 
         if not html:
@@ -119,13 +114,114 @@ class JavbusCrawler(BaseCrawler):
         gid_match = re.search(r'var gid = "?(\d+)"?', html)
         gid = gid_match.group(1) if gid_match else ""
 
+        # 标题
         title_tag = soup.select_one("h3")
         title = title_tag.text.strip() if title_tag else ""
+
+        # 封面
+        cover = ""
+        big_image = soup.select_one(".bigImage img")
+        if big_image:
+            cover = big_image.get("src", "")
+
+        # 发行日期、时长、导演、制作商、发行商、系列
+        release_date = ""
+        movie_length = ""
+        director = ""
+        studio = ""
+        label = ""
+        series = ""
+        genre_list = []
+        star_list = []
+
+        for p_tag in soup.select("p"):
+            text = p_tag.text.strip()
+
+            if "發行日期:" in text or "发行日期:" in text:
+                # 格式: <span class="header">發行日期:</span> 2024-01-01
+                match = re.search(r'發行日期:\s*(.+)', text)
+                if not match:
+                    match = re.search(r'发行日期:\s*(.+)', text)
+                if match:
+                    release_date = match.group(1).strip()
+            elif "長度:" in text or "长度:" in text:
+                match = re.search(r'(\d+)', text)
+                if match:
+                    movie_length = match.group(1)
+            elif "導演:" in text or "导演:" in text:
+                a_tag = p_tag.select_one("a")
+                if a_tag:
+                    director = a_tag.text.strip()
+            elif "製作商:" in text or "制作商:" in text:
+                a_tag = p_tag.select_one("a")
+                if a_tag:
+                    studio = a_tag.text.strip()
+            elif "發行商:" in text or "发行商:" in text:
+                a_tag = p_tag.select_one("a")
+                if a_tag:
+                    label = a_tag.text.strip()
+            elif "系列:" in text:
+                a_tag = p_tag.select_one("a")
+                if a_tag:
+                    series = a_tag.text.strip()
+
+        # 类别
+        genre_box = soup.select_one("#genre-box")
+        if genre_box:
+            for a_tag in genre_box.select("a[href*='/genre/']"):
+                gname = a_tag.text.strip()
+                if gname:
+                    genre_list.append(gname)
+
+        # 演员（同时保存 star ID 和图片到 JavbusStar）
+        star_data_list = []
+        for star_box in soup.select(".star-name"):
+            a_tag = star_box.select_one("a")
+            if a_tag:
+                sname = a_tag.text.strip()
+                href = a_tag.get("href", "")
+                sid_match = re.search(r'/star/(\w+)', href)
+                sid = sid_match.group(1) if sid_match else ""
+                if sname:
+                    star_list.append(sname)
+                    if sid:
+                        # 获取演员图片
+                        parent = a_tag.find_parent("div", class_="star-box") or a_tag.find_parent("a")
+                        img_tag = parent.select_one("img") if parent else None
+                        star_pic = img_tag.get("src", "") if img_tag else ""
+                        star_data_list.append({
+                            "star_id": sid,
+                            "star_name": sname,
+                            "star_pic": star_pic,
+                        })
+
+        # 样例图片
+        sample_links = soup.select("a.sample-box")
+        sample_count = len(sample_links) if sample_links else 0
+
+        # 完整性校验
+        if not gid:
+            self.log.append(f"[JavBus] 跳过（无 gid）: {censored_id}")
+            return None
+        if not title:
+            self.log.append(f"[JavBus] 跳过（无标题）: {censored_id}")
+            return None
 
         return {
             "censored_id": censored_id,
             "gid": gid,
             "movie_title": title,
+            "movie_pic_cover": cover,
+            "release_date": release_date,
+            "movie_length": movie_length,
+            "Director": director,
+            "Studio": studio,
+            "Label": label,
+            "Series": series,
+            "Genre": ",".join(genre_list),
+            "JAV_Idols": ",".join(star_list),
+            "sample_dmm": str(sample_count),
+            "_star_data": star_data_list,
         }
 
     async def crawl_magnet(self, gid: str, censored_id: str = "") -> list[dict]:
@@ -183,10 +279,65 @@ class JavbusCrawler(BaseCrawler):
 
         return magnets
 
+    async def _crawl_single(self, censored_id: str, avmoo_code_36: str = "") -> dict | None:
+        """爬取单部影片+磁力，返回 movie_data 或 None"""
+        existing = self.db.query(JavbusMovie).filter(
+            JavbusMovie.censored_id == censored_id
+        ).first()
+
+        existing_magnet = self.db.query(JavbusMagnet).filter(
+            JavbusMagnet.gid == (existing.gid if existing else "")
+        ).first() if existing and existing.gid else None
+
+        if existing and existing_magnet:
+            return None  # 已有完整数据
+
+        movie_data = await self.crawl_movie(censored_id)
+        if not movie_data:
+            return None
+
+        # 关联 AVMOO
+        if avmoo_code_36:
+            movie_data["avmoo_code_36"] = avmoo_code_36
+
+        # 提取并保存女优信息（从 _star_data 中）
+        star_data_list = movie_data.pop("_star_data", [])
+        for sd in star_data_list:
+            existing_star = self.db.query(JavbusStar).filter(JavbusStar.star_id == sd["star_id"]).first()
+            if not existing_star:
+                star = JavbusStar(
+                    star_id=sd["star_id"],
+                    star_name=sd["star_name"],
+                    star_pic=sd["star_pic"],
+                )
+                self.db.merge(star)
+        self.db.commit()
+
+        movie = JavbusMovie(**movie_data)
+        self.db.merge(movie)
+        self.db.commit()
+
+        # 爬取磁力链接
+        magnets = await self.crawl_magnet(movie_data.get("gid", ""), censored_id)
+        new_magnets = 0
+        for mag_data in magnets:
+            existing_mag = self.db.query(JavbusMagnet).filter(
+                JavbusMagnet.magnet_xt == mag_data["magnet_xt"],
+                JavbusMagnet.gid == mag_data["gid"]
+            ).first()
+            if not existing_mag:
+                magnet = JavbusMagnet(**mag_data)
+                self.db.merge(magnet)
+                new_magnets += 1
+        self.db.commit()
+
+        movie_data["_new_magnets"] = new_magnets
+        return movie_data
+
     async def run(self, max_count: int = 10):
+        """从 JavBus 首页爬取"""
         self.log.append(f"[JavBus] 开始爬取，最大 {max_count} 条")
 
-        # 尝试找到可用域名
         working_domain = await self.find_working_domain()
         if working_domain != self.host:
             self.host = working_domain
@@ -196,7 +347,6 @@ class JavbusCrawler(BaseCrawler):
         page = 1
 
         while count < max_count:
-            # 获取列表页
             movies = await self.crawl_list(page)
             if not movies:
                 self.log.append(f"[JavBus] 第 {page} 页没有影片，停止")
@@ -209,52 +359,78 @@ class JavbusCrawler(BaseCrawler):
                     break
 
                 censored_id = movie_info["censored_id"]
-
-                # 检查是否已存在
-                existing = self.db.query(JavbusMovie).filter(
-                    JavbusMovie.censored_id == censored_id
-                ).first()
-
-                # 检查是否已有磁力链接
-                existing_magnet = self.db.query(JavbusMagnet).filter(
-                    JavbusMagnet.gid == (existing.gid if existing else "")
-                ).first() if existing else None
-
-                if existing and existing_magnet:
-                    self.log.append(f"[JavBus] 跳过已有磁力: {censored_id}")
-                    continue
-
-                # 爬取影片详情（如果不存在）
-                if not existing:
-                    movie_data = await self.crawl_movie(censored_id)
-                    if not movie_data:
-                        continue
-                    movie = JavbusMovie(**movie_data)
-                    self.db.merge(movie)
-                    self.db.commit()
-                else:
-                    movie_data = {"gid": existing.gid, "censored_id": censored_id}
-
-                # 爬取磁力链接（防重：按 magnet_xt + gid 去重）
-                magnets = await self.crawl_magnet(movie_data.get("gid", ""), censored_id)
-                new_magnets = 0
-                for mag_data in magnets:
-                    existing_mag = self.db.query(JavbusMagnet).filter(
-                        JavbusMagnet.magnet_xt == mag_data["magnet_xt"],
-                        JavbusMagnet.gid == mag_data["gid"]
-                    ).first()
-                    if not existing_mag:
-                        magnet = JavbusMagnet(**mag_data)
-                        self.db.merge(magnet)
-                        new_magnets += 1
-                self.db.commit()
-
-                count += 1
-                self.log.append(f"[JavBus] {count}/{max_count} - {censored_id} - {new_magnets} 条新磁力")
+                try:
+                    movie_data = await self._crawl_single(censored_id)
+                    if movie_data:
+                        count += 1
+                        new_mags = movie_data.get("_new_magnets", 0)
+                        self.log.append(
+                            f"[JavBus] {count}/{max_count} - {censored_id} - "
+                            f"{movie_data.get('movie_title', '?')[:30]} | 磁力:{new_mags}条"
+                        )
+                    else:
+                        self.log.append(f"[JavBus] 跳过已有: {censored_id}")
+                except Exception as e:
+                    self.db.rollback()
+                    self.log.append(f"[JavBus] 保存失败 {censored_id}: {e}")
 
                 await asyncio.sleep(1)
 
             page += 1
+
+        self.log.append(f"[JavBus] 完成，共处理 {count} 部影片")
+        return self.log
+
+    async def run_for_avmoo(self, max_count: int = 10):
+        """根据 AVMOO 已有影片的番号，去 JavBus 爬取对应的磁力链接"""
+        from app.models import AvmooMovie
+
+        self.log.append(f"[JavBus] 根据 AVMOO 影片爬取磁力，最大 {max_count} 条")
+
+        working_domain = await self.find_working_domain()
+        if working_domain != self.host:
+            self.host = working_domain
+            self.base_url = f"https://{self.host}/"
+
+        # 获取已有 AVMOO 影片的番号列表
+        avmoo_movies = self.db.query(AvmooMovie).filter(
+            AvmooMovie.censored_id.isnot(None),
+            AvmooMovie.censored_id != ""
+        ).all()
+
+        # 过滤掉已有磁力的
+        todo = []
+        for m in avmoo_movies:
+            existing = self.db.query(JavbusMovie).filter(JavbusMovie.censored_id == m.censored_id).first()
+            if existing:
+                has_magnet = self.db.query(JavbusMagnet).filter(JavbusMagnet.gid == existing.gid).first()
+                if has_magnet:
+                    continue
+            todo.append(m)
+
+        self.log.append(f"[JavBus] AVMOO 共 {len(avmoo_movies)} 部，待爬取 {len(todo)} 部")
+
+        count = 0
+        for m in todo:
+            if count >= max_count:
+                break
+
+            try:
+                movie_data = await self._crawl_single(m.censored_id, avmoo_code_36=m.code_36)
+                if movie_data:
+                    count += 1
+                    new_mags = movie_data.get("_new_magnets", 0)
+                    self.log.append(
+                        f"[JavBus] {count}/{max_count} - {m.censored_id} - "
+                        f"{movie_data.get('movie_title', '?')[:30]} | 磁力:{new_mags}条"
+                    )
+                else:
+                    self.log.append(f"[JavBus] 跳过已有: {m.censored_id}")
+            except Exception as e:
+                self.db.rollback()
+                self.log.append(f"[JavBus] 保存失败 {m.censored_id}: {e}")
+
+            await asyncio.sleep(1)
 
         self.log.append(f"[JavBus] 完成，共处理 {count} 部影片")
         return self.log

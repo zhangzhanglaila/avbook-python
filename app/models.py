@@ -5,17 +5,17 @@ from app.database import Base
 class AvmooMovie(Base):
     __tablename__ = "avbook_avmoo_movie"
 
-    code_36 = Column(String(6), primary_key=True)
+    code_36 = Column(String(20), primary_key=True)
     code_10 = Column(Integer)
     censored_id = Column(String(20))
     movie_title = Column(String(500))
     movie_pic_cover = Column(String(500))
     release_date = Column(String(20))
     movie_length = Column(String(10))
-    Director = Column(String(6))
-    Studio = Column(String(6))
-    Label = Column(String(6))
-    Series = Column(String(6))
+    Director = Column(String(20))
+    Studio = Column(String(20))
+    Label = Column(String(20))
+    Series = Column(String(20))
     Genre = Column(Text)
     JAV_Idols = Column(Text)
     have_mg = Column(Integer, default=0)
@@ -38,7 +38,8 @@ class AvmooStar(Base):
     code_36 = Column(String(20), primary_key=True)
     code_10 = Column(Integer)
     star_name = Column(String(128))
-    star_pic = Column(String(64))
+    star_pic = Column(String(500))
+    javbus_star_id = Column(String(20))
     star_birthday = Column(String(64))
     star_age = Column(Integer, default=0)
     star_cupsize = Column(String(8))
@@ -54,35 +55,35 @@ class AvmooStar(Base):
 
 class AvmooDirector(Base):
     __tablename__ = "avbook_avmoo_director"
-    code_36 = Column(String(6), primary_key=True)
+    code_36 = Column(String(20), primary_key=True)
     code_10 = Column(Integer)
     director_name = Column(String(100))
 
 
 class AvmooStudio(Base):
     __tablename__ = "avbook_avmoo_studio"
-    code_36 = Column(String(6), primary_key=True)
+    code_36 = Column(String(20), primary_key=True)
     code_10 = Column(Integer)
     studio_name = Column(String(100))
 
 
 class AvmooLabel(Base):
     __tablename__ = "avbook_avmoo_label"
-    code_36 = Column(String(6), primary_key=True)
+    code_36 = Column(String(20), primary_key=True)
     code_10 = Column(Integer)
     label_name = Column(String(100))
 
 
 class AvmooSeries(Base):
     __tablename__ = "avbook_avmoo_series"
-    code_36 = Column(String(6), primary_key=True)
+    code_36 = Column(String(20), primary_key=True)
     code_10 = Column(Integer)
     series_name = Column(String(100))
 
 
 class AvmooGenre(Base):
     __tablename__ = "avbook_avmoo_genre"
-    genre_code = Column(String(10), primary_key=True)
+    genre_code = Column(String(20), primary_key=True)
     genre_dsce = Column(String(100))
 
 
@@ -98,7 +99,10 @@ class JavbusMovie(Base):
     Studio = Column(String(100))
     Label = Column(String(100))
     Series = Column(String(100))
-    avmoo_code_36 = Column(String(6))
+    Genre = Column(Text)
+    JAV_Idols = Column(Text)
+    sample_dmm = Column(Text)
+    avmoo_code_36 = Column(String(20))
     Similar = Column(Text)
 
 
@@ -117,10 +121,20 @@ class JavbusMagnet(Base):
 
 class JavlibMovie(Base):
     __tablename__ = "avbook_javlib_movie"
-    code_36 = Column(String(6), primary_key=True)
+    code_36 = Column(String(20), primary_key=True)
+    code_10 = Column(Integer)
     censored_id = Column(String(20))
     movie_title = Column(String(500))
     movie_pic_cover = Column(String(500))
+    release_date = Column(String(20))
+    movie_length = Column(String(10))
+    Director = Column(String(100))
+    Studio = Column(String(100))
+    Label = Column(String(100))
+    Series = Column(String(100))
+    Genre = Column(Text)
+    JAV_Idols = Column(Text)
+    sample_dmm = Column(Text)
     score = Column(String(10))
     userswanted = Column(Integer, default=0)
     userswatched = Column(Integer, default=0)
@@ -151,4 +165,4 @@ class JavlibGenre(Base):
 class Crawler404(Base):
     __tablename__ = "avbook_crawler_404"
     intable_name = Column(String(50), primary_key=True)
-    code_36 = Column(String(6), primary_key=True)
+    code_36 = Column(String(20), primary_key=True)
