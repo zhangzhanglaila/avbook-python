@@ -173,16 +173,67 @@ async def actresses_list(
     request: Request,
     db: Session = Depends(get_db),
     page: int = Query(1, ge=1),
+    sort: str = Query("name", alias="sort"),
+    cup: str = Query("", alias="cup"),
+    height: str = Query("", alias="height"),
+    age: str = Query("", alias="age"),
 ):
-    per_page = 30
-    # 查询有头像的女优（file_num 目前全为0，不过滤）
+    per_page = 42
     query = db.query(AvmooStar).filter(
         AvmooStar.star_pic.isnot(None),
         AvmooStar.star_pic != "",
         AvmooStar.star_pic.notlike("%nowprinting%"),
     )
+
+    # 罩杯筛选
+    if cup:
+        query = query.filter(AvmooStar.star_cupsize == cup)
+
+    # 身高筛选
+    if height:
+        h_min, h_max = 0, 999
+        if height == "150":
+            h_max = 154
+        elif height == "155":
+            h_min, h_max = 155, 159
+        elif height == "160":
+            h_min, h_max = 160, 164
+        elif height == "165":
+            h_min, h_max = 165, 169
+        elif height == "170":
+            h_min, h_max = 170, 174
+        elif height == "175":
+            h_min = 175
+        if h_min > 0:
+            query = query.filter(AvmooStar.star_height >= h_min)
+        if h_max < 999:
+            query = query.filter(AvmooStar.star_height <= h_max)
+
+    # 年龄筛选
+    if age:
+        from datetime import datetime
+        current_year = datetime.now().year
+        if age == "20":
+            query = query.filter(AvmooStar.star_age < 25)
+        elif age == "25":
+            query = query.filter(AvmooStar.star_age >= 25, AvmooStar.star_age < 30)
+        elif age == "30":
+            query = query.filter(AvmooStar.star_age >= 30, AvmooStar.star_age < 35)
+        elif age == "35":
+            query = query.filter(AvmooStar.star_age >= 35, AvmooStar.star_age < 40)
+        elif age == "40":
+            query = query.filter(AvmooStar.star_age >= 40)
+
+    # 排序
+    if sort == "videos":
+        query = query.order_by(AvmooStar.file_num.desc())
+    elif sort == "height":
+        query = query.order_by(AvmooStar.star_height.desc())
+    else:
+        query = query.order_by(AvmooStar.star_name.asc())
+
     total = query.count()
-    stars = query.order_by(AvmooStar.file_num.desc()).offset((page - 1) * per_page).limit(per_page).all()
+    stars = query.offset((page - 1) * per_page).limit(per_page).all()
     total_pages = (total + per_page - 1) // per_page
 
     return templates.TemplateResponse("actresses.html", {
@@ -190,6 +241,11 @@ async def actresses_list(
         "stars": stars,
         "page": page,
         "total_pages": total_pages,
+        "total": total,
+        "sort": sort,
+        "cup": cup,
+        "height": height,
+        "age": age,
     })
 
 
