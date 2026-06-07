@@ -65,9 +65,9 @@
                     <div style="margin-left:12px; flex:1; min-width:0; overflow:hidden;">
                         <div style="font-size:14px; font-weight:600; color:#333; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">{{ star.star_name }}</div>
                         <div style="font-size:12px; color:#888; margin-top:3px;">
-                            {% if star.star_height %}{{ star.star_height }}cm{% endif %}
+                            {% if star.code_36 in star_movie_counts and star_movie_counts[star.code_36] > 0 %}{{ star_movie_counts[star.code_36] }} 部{% endif %}
+                            {% if star.star_height %} · {{ star.star_height }}cm{% endif %}
                             {% if star.star_cupsize %} · {{ star.star_cupsize }}cup{% endif %}
-                            {% if star.star_age %} · {{ star.star_age }}歲{% endif %}
                         </div>
                     </div>
                 </a>

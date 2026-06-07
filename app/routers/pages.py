@@ -236,6 +236,15 @@ async def actresses_list(
     stars = query.offset((page - 1) * per_page).limit(per_page).all()
     total_pages = (total + per_page - 1) // per_page
 
+    # 计算每个女优在数据库中的影片数
+    from app.models import AvmooMovie
+    star_movie_counts = {}
+    for star in stars:
+        count = db.query(AvmooMovie).filter(
+            AvmooMovie.JAV_Idols.ilike(f"%{star.code_36}%")
+        ).count()
+        star_movie_counts[star.code_36] = count
+
     return templates.TemplateResponse("actresses.html", {
         "request": request,
         "stars": stars,
@@ -246,6 +255,7 @@ async def actresses_list(
         "cup": cup,
         "height": height,
         "age": age,
+        "star_movie_counts": star_movie_counts,
     })
 
 
