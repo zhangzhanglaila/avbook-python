@@ -3,7 +3,10 @@ import re
 import os
 from bs4 import BeautifulSoup
 from app.crawlers.base import BaseCrawler
-from app.models import AvmooMovie, AvmooStar, AvmooDirector, AvmooStudio, AvmooLabel, AvmooSeries, AvmooGenre, Crawler404
+from app.models import (
+    AvmooMovie, AvmooStar, AvmooDirector, AvmooStudio,
+    AvmooLabel, AvmooSeries, AvmooGenre, Crawler404
+)
 
 
 class AvmooCrawler(BaseCrawler):
@@ -32,7 +35,7 @@ class AvmooCrawler(BaseCrawler):
         return list(set(movie_ids))
 
     async def crawl_movie(self, movie_id: str) -> dict | None:
-        """爬取单部影片详情"""
+        """爬取单部影片完整详情（含关联名称）"""
         url = f"{self.base_url}movie/{movie_id}"
         try:
             html = await self.fetch(url)
@@ -61,30 +64,29 @@ class AvmooCrawler(BaseCrawler):
         big_image = soup.select_one(".bigImage img")
         if big_image:
             cover = big_image.get("src", "")
-            # 移除基础 URL，只保留相对路径
             cover = cover.replace("https://jp.netcdn.space/digital/video/", "")
             cover = cover.replace("https://pics.dmm.co.jp/digital/video/", "")
 
         # 详细信息
         release_date = ""
         movie_length = ""
-        director = ""
         director_id = ""
-        studio = ""
+        director_name = ""
         studio_id = ""
-        label = ""
+        studio_name = ""
         label_id = ""
-        series = ""
+        label_name = ""
         series_id = ""
-        genres = []
+        series_name = ""
         genre_ids = []
-        stars = []
+        genre_names = []
         star_ids = []
+        star_names = []
+        sample_count = 0
 
         # 解析所有 p 标签
-        for p_tag in soup.select(".info p"):
+        for p_tag in soup.select("p"):
             text = p_tag.text.strip()
-            html_str = str(p_tag)
 
             if "發行時間:" in text or "发行时间:" in text:
                 release_date = text.split(":")[-1].strip()
@@ -93,7 +95,7 @@ class AvmooCrawler(BaseCrawler):
             elif "導演:" in text or "导演:" in text:
                 a_tag = p_tag.select_one("a[href*='/director/']")
                 if a_tag:
-                    director = a_tag.text.strip()
+                    director_name = a_tag.text.strip()
                     href = a_tag.get("href", "")
                     match = re.search(r'/director/([a-f0-9]+)', href)
                     if match:
@@ -101,7 +103,7 @@ class AvmooCrawler(BaseCrawler):
             elif "製作商:" in text or "制作商:" in text:
                 a_tag = p_tag.select_one("a[href*='/studio/']")
                 if a_tag:
-                    studio = a_tag.text.strip()
+                    studio_name = a_tag.text.strip()
                     href = a_tag.get("href", "")
                     match = re.search(r'/studio/([a-f0-9]+)', href)
                     if match:
@@ -109,7 +111,7 @@ class AvmooCrawler(BaseCrawler):
             elif "發行商:" in text or "发行商:" in text:
                 a_tag = p_tag.select_one("a[href*='/label/']")
                 if a_tag:
-                    label = a_tag.text.strip()
+                    label_name = a_tag.text.strip()
                     href = a_tag.get("href", "")
                     match = re.search(r'/label/([a-f0-9]+)', href)
                     if match:
@@ -117,39 +119,49 @@ class AvmooCrawler(BaseCrawler):
             elif "系列:" in text:
                 a_tag = p_tag.select_one("a[href*='/series/']")
                 if a_tag:
-                    series = a_tag.text.strip()
+                    series_name = a_tag.text.strip()
                     href = a_tag.get("href", "")
                     match = re.search(r'/series/([a-f0-9]+)', href)
                     if match:
                         series_id = match.group(1)
-            elif "類別:" in text or "类别:" in text:
-                for a_tag in p_tag.select("a[href*='/genre/']"):
-                    genre_name = a_tag.text.strip()
-                    href = a_tag.get("href", "")
-                    match = re.search(r'/genre/([a-f0-9]+)', href)
-                    if match:
-                        genre_id = match.group(1)
-                        genres.append(genre_name)
-                        genre_ids.append(genre_id)
+        # 类别（span.genre 内的链接，与"类别:"标签不在同一个 p 标签）
+        for genre_span in soup.select("span.genre a[href*='/genre/']"):
+            gname = genre_span.text.strip()
+            href = genre_span.get("href", "")
+            match = re.search(r'/genre/([a-f0-9]+)', href)
+            if match:
+                genre_ids.append(match.group(1))
+                genre_names.append(gname)
 
-        # 演員
-        for star_box in soup.select(".star-box"):
-            a_tag = star_box.select_one("a[href*='/star/']")
-            if a_tag:
-                star_name = a_tag.text.strip()
-                href = a_tag.get("href", "")
-                match = re.search(r'/star/([a-f0-9]+)', href)
-                if match:
-                    star_id = match.group(1)
-                    stars.append(star_name)
-                    star_ids.append(star_id)
+        # 演员（a.avatar-box 就是链接本身）
+        for a_tag in soup.select("a.avatar-box[href*='/star/']"):
+            sname = a_tag.select_one("span")
+            if sname:
+                sname = sname.text.strip()
+            else:
+                sname = a_tag.text.strip()
+            href = a_tag.get("href", "")
+            match = re.search(r'/star/([a-f0-9]+)', href)
+            if match:
+                star_ids.append(match.group(1))
+                star_names.append(sname)
+
+        # 样例图片数量
+        sample_links = soup.select("a.sample-box")
+        sample_count = len(sample_links) if sample_links else 0
 
         # 类型和演员用括号格式存储
         genre_str = "".join([f"[{g}]" for g in genre_ids])
         star_str = "".join([f"[{s}]" for s in star_ids])
 
-        # 只返回完整数据（必须有识别码、标题、封面）
+        # 完整性校验：必须有识别码、标题、封面、类别、演员
         if not censored_id or not title or not cover:
+            return None
+        if not genre_ids:
+            self.log.append(f"[AVMOO] 跳过（无类别）: {censored_id}")
+            return None
+        if not star_ids:
+            self.log.append(f"[AVMOO] 跳过（无演员）: {censored_id}")
             return None
 
         return {
@@ -160,16 +172,26 @@ class AvmooCrawler(BaseCrawler):
             "movie_pic_cover": cover,
             "release_date": release_date,
             "movie_length": movie_length,
+            "sample_dmm": str(sample_count),
+            # 关联信息（含名称）
             "Director": director_id,
+            "Director_name": director_name,
             "Studio": studio_id,
+            "Studio_name": studio_name,
             "Label": label_id,
+            "Label_name": label_name,
             "Series": series_id,
+            "Series_name": series_name,
             "Genre": genre_str,
+            "Genre_ids": genre_ids,
+            "Genre_names": genre_names,
             "JAV_Idols": star_str,
+            "Star_ids": star_ids,
+            "Star_names": star_names,
         }
 
     async def crawl_star(self, star_id: str) -> dict | None:
-        """爬取演員详情"""
+        """爬取演员完整详情"""
         url = f"{self.base_url}star/{star_id}"
         try:
             html = await self.fetch(url)
@@ -178,14 +200,73 @@ class AvmooCrawler(BaseCrawler):
             return None
 
         soup = BeautifulSoup(html, "lxml")
-        name_tag = soup.select_one("h3")
-        if not name_tag:
+
+        # 姓名（从 title 标签提取）
+        name = ""
+        title_tag = soup.select_one("title")
+        if title_tag:
+            title_text = title_tag.text.strip()
+            match = re.search(r'^(.+?)\s*-\s*演员', title_text)
+            if match:
+                name = match.group(1).strip()
+
+        if not name:
             return None
+
+        # 头像（没有头像则跳过）
+        pic = ""
+        img_tag = soup.select_one(".photo-frame img")
+        if img_tag:
+            pic = img_tag.get("src", "")
+        if not pic or "nowprinting" in pic:
+            return None
+
+        # 详细信息
+        birthday = ""
+        age = ""
+        cupsize = ""
+        height = ""
+        bust = ""
+        waist = ""
+        hips = ""
+        hometown = ""
+        hobby = ""
+
+        for p_tag in soup.select(".photo-info p"):
+            text = p_tag.text.strip()
+            if "生日:" in text:
+                birthday = text.split(":")[-1].strip()
+            elif "年齡:" in text or "年龄:" in text:
+                age = re.sub(r"[^\d]", "", text)
+            elif "罩杯:" in text:
+                cupsize = text.split(":")[-1].strip()
+            elif "身高:" in text:
+                height = re.sub(r"[^\d]", "", text)
+            elif "胸圍:" in text or "胸围:" in text:
+                bust = re.sub(r"[^\d]", "", text)
+            elif "腰圍:" in text or "腰围:" in text:
+                waist = re.sub(r"[^\d]", "", text)
+            elif "臀圍:" in text or "臀围:" in text:
+                hips = re.sub(r"[^\d]", "", text)
+            elif "出生地:" in text:
+                hometown = text.split(":")[-1].strip()
+            elif "愛好:" in text or "爱好:" in text:
+                hobby = text.split(":")[-1].strip()
 
         return {
             "code_36": star_id,
-            "code_10": int(star_id[:8], 16),
-            "star_name": name_tag.text.strip(),
+            "code_10": int(star_id[:6], 16),
+            "star_name": name,
+            "star_pic": pic,
+            "star_birthday": birthday,
+            "star_age": int(age) if age else 0,
+            "star_cupsize": cupsize,
+            "star_height": int(height) if height else 0,
+            "star_bust": int(bust) if bust else 0,
+            "star_waist": int(waist) if waist else 0,
+            "star_hip": int(hips) if hips else 0,
+            "hometown": hometown,
+            "hobby": hobby,
         }
 
     async def run(self, max_count: int = 30):
@@ -195,7 +276,6 @@ class AvmooCrawler(BaseCrawler):
         page = 1
 
         while count < max_count:
-            # 获取列表页的影片 ID
             movie_ids = await self.crawl_list(page)
             if not movie_ids:
                 self.log.append(f"[AVMOO] 第 {page} 页没有影片，停止")
@@ -216,52 +296,94 @@ class AvmooCrawler(BaseCrawler):
                     continue
 
                 data = await self.crawl_movie(movie_id)
-                if data:
-                    movie = AvmooMovie(**data)
-                    self.db.merge(movie)
+                if not data:
+                    # 记录 404
+                    not_found = Crawler404(intable_name="avbook_avmoo_movie", code_36=movie_id)
+                    self.db.merge(not_found)
                     self.db.commit()
-                    count += 1
-                    self.log.append(f"[AVMOO] {count}/{max_count} - {data.get('censored_id', '?')} - {data.get('movie_title', '?')[:30]}")
+                    continue
 
-                    # 保存导演信息
+                try:
+                    # 1. 保存导演（含名称）
                     if data.get('Director'):
                         director = AvmooDirector(
                             code_36=data['Director'],
                             code_10=int(data['Director'][:6], 16),
-                            director_name=""
+                            director_name=data.get('Director_name', '')
                         )
                         self.db.merge(director)
 
-                    # 保存片商信息
+                    # 2. 保存片商（含名称）
                     if data.get('Studio'):
                         studio = AvmooStudio(
                             code_36=data['Studio'],
                             code_10=int(data['Studio'][:6], 16),
-                            studio_name=""
+                            studio_name=data.get('Studio_name', '')
                         )
                         self.db.merge(studio)
 
-                    # 保存发行商信息
+                    # 3. 保存发行商（含名称）
                     if data.get('Label'):
                         label = AvmooLabel(
                             code_36=data['Label'],
-                            code_10=int(data['Label'], 16),
-                            label_name=""
+                            code_10=int(data['Label'][:6], 16),
+                            label_name=data.get('Label_name', '')
                         )
                         self.db.merge(label)
 
-                    # 保存系列信息
+                    # 4. 保存系列（含名称）
                     if data.get('Series'):
                         series = AvmooSeries(
                             code_36=data['Series'],
-                            code_10=int(data['Series'], 16),
-                            series_name=""
+                            code_10=int(data['Series'][:6], 16),
+                            series_name=data.get('Series_name', '')
                         )
                         self.db.merge(series)
 
+                    # 5. 保存类别
+                    for i, genre_id in enumerate(data.get('Genre_ids', [])):
+                        genre_name = data.get('Genre_names', [''])[i] if i < len(data.get('Genre_names', [])) else ''
+                        existing_genre = self.db.query(AvmooGenre).filter(
+                            AvmooGenre.genre_code == genre_id
+                        ).first()
+                        if not existing_genre:
+                            genre = AvmooGenre(genre_code=genre_id, genre_dsce=genre_name)
+                            self.db.merge(genre)
+
+                    # 6. 爬取并保存演员详情
+                    for star_id in data.get('Star_ids', []):
+                        existing_star = self.db.query(AvmooStar).filter(
+                            AvmooStar.code_36 == star_id
+                        ).first()
+                        if existing_star and existing_star.star_name:
+                            continue  # 已有完整数据，跳过
+
+                        star_data = await self.crawl_star(star_id)
+                        if star_data:
+                            star = AvmooStar(**star_data)
+                            self.db.merge(star)
+                        await asyncio.sleep(0.5)
+
+                    # 7. 保存影片（去除临时字段）
+                    movie_data = {k: v for k, v in data.items()
+                                  if k not in ('Director_name', 'Studio_name', 'Label_name',
+                                               'Series_name', 'Genre_ids', 'Genre_names', 'Star_ids', 'Star_names')}
+                    movie = AvmooMovie(**movie_data)
+                    self.db.merge(movie)
                     self.db.commit()
 
-                else:
+                    count += 1
+                    self.log.append(
+                        f"[AVMOO] {count}/{max_count} - {data.get('censored_id', '?')} - "
+                        f"{data.get('movie_title', '?')[:30]} | "
+                        f"导演:{data.get('Director_name', '无')} "
+                        f"类别:{len(data.get('Genre_ids', []))} "
+                        f"演员:{len(data.get('Star_ids', []))}"
+                    )
+
+                except Exception as e:
+                    self.db.rollback()
+                    self.log.append(f"[AVMOO] 保存失败 {movie_id}: {e}")
                     not_found = Crawler404(intable_name="avbook_avmoo_movie", code_36=movie_id)
                     self.db.merge(not_found)
                     self.db.commit()

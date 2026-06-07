@@ -17,7 +17,6 @@ class JavlibCrawler(BaseCrawler):
 
     async def _get_via_flaresolverr(self, url: str) -> str | None:
         """通过 FlareSolverr 获取页面内容（绕过 Cloudflare）"""
-        # FlareSolverr 是内部服务，临时移除代理设置
         old_proxy = os.environ.pop('HTTP_PROXY', None)
         old_https_proxy = os.environ.pop('HTTPS_PROXY', None)
         try:
@@ -46,27 +45,25 @@ class JavlibCrawler(BaseCrawler):
             self.log.append(f"[JAVLib] FlareSolverr 请求失败: {e}")
             return None
         finally:
-            # 恢复代理设置
             if old_proxy:
                 os.environ['HTTP_PROXY'] = old_proxy
             if old_https_proxy:
                 os.environ['HTTPS_PROXY'] = old_https_proxy
 
-    async def crawl_list(self, page: int = 1) -> list[dict]:
-        """从列表页获取影片信息"""
+    async def crawl_list(self, page: int = 1) -> list[str]:
+        """从列表页获取影片 vid 列表"""
         url = f"{self.base_url}vl_newrelease.php?list&mode=2&page={page}"
 
         html = await self._get_via_flaresolverr(url)
         if not html:
             return []
 
-        # 检查是否被 Cloudflare 拦截
         if 'Just a moment' in html or ('challenge' in html.lower() and 'video' not in html.lower()):
             self.log.append(f"[JAVLib] 第 {page} 页仍被 Cloudflare 拦截")
             return []
 
         soup = BeautifulSoup(html, "lxml")
-        movies = []
+        vids = []
 
         for item in soup.select(".video"):
             link = item.select_one("a[href]")
@@ -74,57 +71,45 @@ class JavlibCrawler(BaseCrawler):
                 continue
 
             href = link.get("href", "")
-            # 支持多种 URL 格式: ?v=xxx, ./xxx.html, /cn/xxx.html
             vid_match = re.search(r'\?v=(\w+)', href)
             if not vid_match:
                 vid_match = re.search(r'[/\.]([a-z0-9]+)\.html', href)
             if not vid_match:
-                # 从 id 属性提取
                 vid_id = item.get("id", "")
                 if vid_id.startswith("vid_"):
-                    vid = vid_id[4:]
-                else:
-                    continue
+                    vids.append(vid_id[4:])
             else:
-                vid = vid_match.group(1)
+                vids.append(vid_match.group(1))
 
-            # 从 link 的 title 属性提取标题（包含番号）
-            title = link.get("title", "") or link.text.strip()
-            censored_id = title.split(" ")[0] if title else ""
-
-            img_tag = item.select_one("img")
-            img = img_tag.get("src", "") if img_tag else ""
-
-            # 评分
-            score_tag = item.select_one(".score")
-            score = ""
-            if score_tag:
-                score_match = re.search(r'([\d.]+)', score_tag.text)
-                if score_match:
-                    score = score_match.group(1)
-
-            movies.append({
-                "code_36": vid,
-                "censored_id": censored_id,
-                "movie_title": title,
-                "movie_pic_cover": img,
-                "score": score,
-            })
-
-        return movies
+        return list(set(vids))
 
     async def crawl_movie(self, vid: str) -> dict | None:
-        """爬取单部影片详情"""
+        """爬取单部影片完整详情（评分、社区统计、元数据）"""
         url = f"{self.base_url}?v={vid}"
 
         html = await self._get_via_flaresolverr(url)
         if not html:
             return None
 
+        if 'Just a moment' in html:
+            self.log.append(f"[JAVLib] 被 Cloudflare 拦截: {vid}")
+            return None
+
         soup = BeautifulSoup(html, "lxml")
+
+        # 标题和番号
         title_tag = soup.select_one("#video_title a")
         if not title_tag:
             return None
+        full_title = title_tag.text.strip()
+        # 番号通常是标题的第一个单词
+        censored_id = full_title.split(" ")[0] if full_title else ""
+
+        # 封面
+        cover = ""
+        img_tag = soup.select_one("#video_jacket_img")
+        if img_tag:
+            cover = img_tag.get("src", "")
 
         # 评分
         score = ""
@@ -154,10 +139,79 @@ class JavlibCrawler(BaseCrawler):
                 if match:
                     usersowned = int(match.group(1))
 
+        # 发行日期、时长
+        release_date = ""
+        movie_length = ""
+        director = ""
+        studio = ""
+        label = ""
+        genre_list = []
+        star_list = []
+
+        for info in soup.select("#video_info .star"):
+            text = info.text.strip()
+            if "發行日期:" in text or "发行日期:" in text:
+                match = re.search(r'(\d{4}-\d{2}-\d{2})', text)
+                if match:
+                    release_date = match.group(1)
+            elif "長度:" in text or "长度:" in text:
+                match = re.search(r'(\d+)', text)
+                if match:
+                    movie_length = match.group(1)
+
+        # 从 info 区域提取更多元数据
+        info_block = soup.select_one("#video_info")
+        if info_block:
+            for p_tag in info_block.select("p"):
+                text = p_tag.text.strip()
+                if "導演:" in text or "导演:" in text:
+                    a_tag = p_tag.select_one("a")
+                    if a_tag:
+                        director = a_tag.text.strip()
+                elif "製作商:" in text or "制作商:" in text:
+                    a_tag = p_tag.select_one("a")
+                    if a_tag:
+                        studio = a_tag.text.strip()
+                elif "發行商:" in text or "发行商:" in text:
+                    a_tag = p_tag.select_one("a")
+                    if a_tag:
+                        label = a_tag.text.strip()
+
+        # 类别
+        genre_block = soup.select_one("#video_genres")
+        if genre_block:
+            for a_tag in genre_block.select("a"):
+                gname = a_tag.text.strip()
+                if gname:
+                    genre_list.append(gname)
+
+        # 演员
+        star_block = soup.select_one("#video_cast")
+        if star_block:
+            for a_tag in star_block.select("a"):
+                sname = a_tag.text.strip()
+                if sname and sname != "...":
+                    star_list.append(sname)
+
+        # 完整性校验
+        if not censored_id:
+            return None
+        if not score:
+            self.log.append(f"[JAVLib] 跳过（无评分）: {vid}")
+            return None
+
         return {
             "code_36": vid,
-            "censored_id": title_tag.text.strip(),
-            "movie_title": title_tag.text.strip(),
+            "censored_id": censored_id,
+            "movie_title": full_title,
+            "movie_pic_cover": cover,
+            "release_date": release_date,
+            "movie_length": movie_length,
+            "Director": director,
+            "Studio": studio,
+            "Label": label,
+            "Genre": ",".join(genre_list),
+            "JAV_Idols": ",".join(star_list),
             "score": score,
             "userswanted": userswanted,
             "userswatched": userswatched,
@@ -171,18 +225,16 @@ class JavlibCrawler(BaseCrawler):
         page = 1
 
         while count < max_count:
-            movies = await self.crawl_list(page)
-            if not movies:
+            vids = await self.crawl_list(page)
+            if not vids:
                 self.log.append(f"[JAVLib] 第 {page} 页没有影片，停止")
                 break
 
-            self.log.append(f"[JAVLib] 第 {page} 页发现 {len(movies)} 部影片")
+            self.log.append(f"[JAVLib] 第 {page} 页发现 {len(vids)} 部影片")
 
-            for movie_info in movies:
+            for vid in vids:
                 if count >= max_count:
                     break
-
-                vid = movie_info["code_36"]
 
                 # 检查是否已存在
                 existing = self.db.query(JavlibMovie).filter(
@@ -192,13 +244,28 @@ class JavlibCrawler(BaseCrawler):
                     self.log.append(f"[JAVLib] 跳过已存在: {vid}")
                     continue
 
-                # 保存影片
-                movie = JavlibMovie(**movie_info)
-                self.db.merge(movie)
-                self.db.commit()
+                # 爬取完整详情
+                movie_data = await self.crawl_movie(vid)
+                if not movie_data:
+                    continue
 
-                count += 1
-                self.log.append(f"[JAVLib] {count}/{max_count} - {movie_info.get('censored_id', '?')} - 评分: {movie_info.get('score', '?')}")
+                try:
+                    movie = JavlibMovie(**movie_data)
+                    self.db.merge(movie)
+                    self.db.commit()
+
+                    count += 1
+                    self.log.append(
+                        f"[JAVLib] {count}/{max_count} - {movie_data.get('censored_id', '?')} - "
+                        f"评分:{movie_data.get('score', '?')} "
+                        f"想要:{movie_data.get('userswanted', 0)} "
+                        f"看过:{movie_data.get('userswatched', 0)} "
+                        f"拥有:{movie_data.get('usersowned', 0)}"
+                    )
+
+                except Exception as e:
+                    self.db.rollback()
+                    self.log.append(f"[JAVLib] 保存失败 {vid}: {e}")
 
                 await asyncio.sleep(1)
 

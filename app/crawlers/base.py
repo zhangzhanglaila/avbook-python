@@ -32,7 +32,23 @@ class BaseCrawler:
         return httpx.AsyncClient(**kwargs)
 
     async def fetch(self, url: str) -> str:
-        async with self.get_client() as client:
+        # 先尝试代理
+        if self.proxy:
+            try:
+                async with self.get_client() as client:
+                    resp = await client.get(url)
+                    resp.raise_for_status()
+                    return resp.text
+            except Exception:
+                pass  # 代理失败，尝试直连
+        # 直连
+        kwargs = {
+            "headers": self.headers,
+            "timeout": 30.0,
+            "follow_redirects": True,
+            "verify": False,
+        }
+        async with httpx.AsyncClient(**kwargs) as client:
             resp = await client.get(url)
             resp.raise_for_status()
             return resp.text

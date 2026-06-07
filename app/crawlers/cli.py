@@ -46,12 +46,13 @@ async def main():
         print("  star         - 爬取 AVMOO 女优详情")
         print("  detail       - 爬取导演/片商/发行商/系列名称")
         print("  javbus       - 爬取 JavBus 影片+磁力链接（完整：含元数据）")
-    print("  javbus_avmoo - 根据 AVMOO 影片番号爬取 JavBus 磁力")
+        print("  javbus_avmoo - 根据 AVMOO 影片番号爬取 JavBus 磁力")
         print("  javbus_star  - 爬取 JavBus 女优")
         print("  javlib       - 爬取 JAVLibrary 评分（完整：含社区统计）")
         print("  javlib_genre - 爬取 JAVLibrary 类型")
         print("  star_movies  - 爬取指定女优的所有影片+详情")
-    print("  cleanup      - 清理数据库中的不完整数据")
+        print("  sync_stars   - 同步 JavBus 女优图片到 AVMOO")
+        print("  cleanup      - 清理数据库中的不完整数据")
         sys.exit(1)
 
     crawler_type = sys.argv[1]
