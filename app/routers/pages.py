@@ -21,6 +21,7 @@ async def movie_list(
     db: Session = Depends(get_db),
     page: int = Query(1, ge=1),
     search: str = Query("", alias="search"),
+    solo: str = Query("", alias="solo"),
     hd: int = Query(0, alias="hd"),
     sub: int = Query(0, alias="sub"),
     owned: int = Query(0, alias="owned"),
@@ -44,6 +45,12 @@ async def movie_list(
         star_info = db.query(AvmooStar).filter(AvmooStar.code_36 == star_id).first()
         if star_info:
             query = query.filter(AvmooMovie.JAV_Idols.ilike(f"%{star_id}%"))
+
+    # 单体/多人筛选
+    if solo == "1":
+        query = query.filter(~AvmooMovie.JAV_Idols.like('%][%'))
+    elif solo == "2":
+        query = query.filter(AvmooMovie.JAV_Idols.like('%][%'))
 
     if search:
         query = query.filter(
@@ -81,6 +88,7 @@ async def movie_list(
         "star": star_info,
         "genre": genre_info,
         "gc": gc,
+        "solo": solo,
         "stars": [],
     })
 
