@@ -326,10 +326,13 @@ class AvmooCrawler(BaseCrawler):
 
                 data = await self.crawl_movie(movie_id)
                 if not data:
-                    # 记录 404
-                    not_found = Crawler404(intable_name="avbook_avmoo_movie", code_36=movie_id)
-                    self.db.merge(not_found)
-                    self.db.commit()
+                    # 记录 404（忽略重复）
+                    try:
+                        not_found = Crawler404(intable_name="avbook_avmoo_movie", code_36=movie_id)
+                        self.db.merge(not_found)
+                        self.db.commit()
+                    except Exception:
+                        self.db.rollback()
                     continue
 
                 try:
@@ -413,9 +416,12 @@ class AvmooCrawler(BaseCrawler):
                 except Exception as e:
                     self.db.rollback()
                     self.log.append(f"[AVMOO] 保存失败 {movie_id}: {e}")
-                    not_found = Crawler404(intable_name="avbook_avmoo_movie", code_36=movie_id)
-                    self.db.merge(not_found)
-                    self.db.commit()
+                    try:
+                        not_found = Crawler404(intable_name="avbook_avmoo_movie", code_36=movie_id)
+                        self.db.merge(not_found)
+                        self.db.commit()
+                    except Exception:
+                        self.db.rollback()
 
                 await asyncio.sleep(1)
 
