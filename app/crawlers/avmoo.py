@@ -50,10 +50,9 @@ class AvmooCrawler(BaseCrawler):
     async def crawl_list(self, page: int = 1) -> list[str]:
         """从列表页获取影片 ID 列表"""
         url = f"{self.base_url}page/{page}"
-        try:
-            html = await self.fetch(url)
-        except Exception as e:
-            self.log.append(f"[ERROR] list page {page}: {e}")
+        html = await self._get_via_flaresolverr(url)
+        if not html:
+            self.log.append(f"[ERROR] list page {page}: FlareSolverr failed")
             return []
 
         soup = BeautifulSoup(html, "lxml")
@@ -68,10 +67,9 @@ class AvmooCrawler(BaseCrawler):
     async def crawl_movie(self, movie_id: str) -> dict | None:
         """爬取单部影片完整详情（含关联名称）"""
         url = f"{self.base_url}movie/{movie_id}"
-        try:
-            html = await self.fetch(url)
-        except Exception as e:
-            self.log.append(f"[ERROR] {url}: {e}")
+        html = await self._get_via_flaresolverr(url)
+        if not html:
+            self.log.append(f"[ERROR] {url}: FlareSolverr failed")
             return None
 
         soup = BeautifulSoup(html, "lxml")
