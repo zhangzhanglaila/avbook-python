@@ -22,6 +22,7 @@ async def movie_list(
     page: int = Query(1, ge=1),
     search: str = Query("", alias="search"),
     solo: str = Query("", alias="solo"),
+    magnet: int = Query(0, alias="magnet"),
     hd: int = Query(0, alias="hd"),
     sub: int = Query(0, alias="sub"),
     owned: int = Query(0, alias="owned"),
@@ -51,6 +52,13 @@ async def movie_list(
         query = query.filter(~AvmooMovie.JAV_Idols.like('%][%'))
     elif solo == "2":
         query = query.filter(AvmooMovie.JAV_Idols.like('%][%'))
+
+    # 有磁力筛选
+    if magnet:
+        from app.models import JavbusMagnet
+        magnet_ids = db.query(JavbusMagnet.censored_id).distinct().all()
+        magnet_cids = [m[0] for m in magnet_ids if m[0]]
+        query = query.filter(AvmooMovie.censored_id.in_(magnet_cids))
 
     if search:
         query = query.filter(
@@ -88,6 +96,7 @@ async def movie_list(
         "star": star_info,
         "genre": genre_info,
         "gc": gc,
+        "magnet": magnet,
         "solo": solo,
         "stars": [],
     })
