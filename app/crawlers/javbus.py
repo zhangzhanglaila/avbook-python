@@ -3,7 +3,7 @@ import re
 import os
 from bs4 import BeautifulSoup
 from app.crawlers.base import BaseCrawler
-from app.models import JavbusMovie, JavbusMagnet, JavbusStar
+from app.models import JavbusMovie, JavbusMagnet, JavbusStar, AvmooMovie
 
 
 class JavbusCrawler(BaseCrawler):
@@ -331,8 +331,33 @@ class JavbusCrawler(BaseCrawler):
                 new_magnets += 1
         self.db.commit()
 
+        # 同步 HD/字幕标记到影片表
+        if new_magnets > 0 and censored_id:
+            self._sync_movie_flags(censored_id)
+
         movie_data["_new_magnets"] = new_magnets
         return movie_data
+
+    def _sync_movie_flags(self, censored_id: str):
+        """同步磁力链接的 HD/字幕标记到影片表"""
+        movie = self.db.query(AvmooMovie).filter(AvmooMovie.censored_id == censored_id).first()
+        if not movie:
+            return
+        has_hd = self.db.query(JavbusMagnet).filter(
+            JavbusMagnet.censored_id == censored_id, JavbusMagnet.have_hd == 1
+        ).first()
+        has_sub = self.db.query(JavbusMagnet).filter(
+            JavbusMagnet.censored_id == censored_id, JavbusMagnet.have_sub == 1
+        ).first()
+        changed = False
+        if has_hd and not movie.have_hd:
+            movie.have_hd = 1
+            changed = True
+        if has_sub and not movie.have_sub:
+            movie.have_sub = 1
+            changed = True
+        if changed:
+            self.db.commit()
 
     async def run(self, max_count: int = 10):
         """从 JavBus 首页爬取"""
