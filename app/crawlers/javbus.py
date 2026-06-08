@@ -12,6 +12,8 @@ class JavbusCrawler(BaseCrawler):
         self.host = os.getenv("JAVBUS_HOST", "www.javbus.com")
         self.base_url = f"https://{self.host}/"
         self.log = []
+        # 绕过年龄验证
+        self.headers["Cookie"] = "existmag=all"
 
     async def find_working_domain(self) -> str:
         """尝试找到可用的 JavBus 域名"""
