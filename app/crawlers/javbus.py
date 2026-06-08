@@ -436,7 +436,7 @@ class JavbusCrawler(BaseCrawler):
         self.log.append(f"[JavBus] AVMOO 共 {len(avmoo_movies)} 部，待爬取 {len(todo)} 部")
 
         count = 0
-        semaphore = asyncio.Semaphore(5)  # 并发 5 个
+        semaphore = asyncio.Semaphore(2)  # 并发 2 个（避免 429）
 
         async def process_one(m):
             async with semaphore:
@@ -454,12 +454,13 @@ class JavbusCrawler(BaseCrawler):
                 return False
 
         # 分批并发处理
-        batch_size = 20
+        batch_size = 10
         for i in range(0, min(len(todo), max_count), batch_size):
             batch = todo[i:i+batch_size]
             results = await asyncio.gather(*[process_one(m) for m in batch])
             count += sum(results)
             self.log.append(f"[JavBus] 进度: {count}/{min(len(todo), max_count)}")
+            await asyncio.sleep(3)  # 批次间休息，避免 429
 
         self.log.append(f"[JavBus] 完成，共处理 {count} 部影片")
         return self.log
