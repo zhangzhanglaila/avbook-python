@@ -44,11 +44,11 @@
 
     <!-- 筛选栏 -->
     <div style="margin-bottom: 15px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
-        <a href="/censored?{% if gc %}gc={{ gc }}&{% endif %}{% if star %}st={{ star.code_36 }}&{% endif %}{% if search %}search={{ search }}&{% endif %}{% if hd %}hd={{ hd }}&{% endif %}{% if sub %}sub={{ sub }}&{% endif %}"
-           class="btn btn-sm {% if not solo %}btn-primary{% else %}btn-default{% endif %}">全部</a>
-        <a href="/censored?solo=1{% if gc %}&gc={{ gc }}{% endif %}{% if star %}&st={{ star.code_36 }}{% endif %}{% if search %}&search={{ search }}{% endif %}{% if hd %}&hd={{ hd }}{% endif %}{% if sub %}&sub={{ sub }}{% endif %}"
+        <a href="/censored?{% if gc %}gc={{ gc }}&{% endif %}{% if star %}st={{ star.code_36 }}&{% endif %}{% if search %}search={{ search }}&{% endif %}{% if magnet %}magnet={{ magnet }}&{% endif %}"
+           class="btn btn-sm {% if not solo and not magnet %}btn-primary{% else %}btn-default{% endif %}">全部</a>
+        <a href="/censored?solo=1{% if gc %}&gc={{ gc }}{% endif %}{% if star %}&st={{ star.code_36 }}{% endif %}{% if search %}&search={{ search }}{% endif %}{% if magnet %}&magnet={{ magnet }}{% endif %}"
            class="btn btn-sm {% if solo == '1' %}btn-info{% else %}btn-default{% endif %}">單體作品</a>
-        <a href="/censored?solo=2{% if gc %}&gc={{ gc }}{% endif %}{% if star %}&st={{ star.code_36 }}{% endif %}{% if search %}&search={{ search }}{% endif %}{% if hd %}&hd={{ hd }}{% endif %}{% if sub %}&sub={{ sub }}{% endif %}"
+        <a href="/censored?solo=2{% if gc %}&gc={{ gc }}{% endif %}{% if star %}&st={{ star.code_36 }}{% endif %}{% if search %}&search={{ search }}{% endif %}{% if magnet %}&magnet={{ magnet }}{% endif %}"
            class="btn btn-sm {% if solo == '2' %}btn-success{% else %}btn-default{% endif %}">多人作品</a>
 
         <!-- 体位/行为下拉 -->
@@ -95,6 +95,9 @@
             </ul>
         </div>
 
+                <a href="/censored?magnet=1{% if solo %}&solo={{ solo }}{% endif %}{% if gc %}&gc={{ gc }}{% endif %}{% if star %}&st={{ star.code_36 }}{% endif %}{% if search %}&search={{ search }}{% endif %}"
+           class="btn btn-sm {% if magnet %}btn-warning{% else %}btn-default{% endif %}">🧲 有磁力</a>
+
         {% if gc and genre %}
         <a href="/censored?{% if solo %}solo={{ solo }}&{% endif %}{% if star %}st={{ star.code_36 }}&{% endif %}{% if search %}search={{ search }}&{% endif %}" class="btn btn-sm btn-danger" title="清除类型筛选">✕ {{ genre.genre_dsce }}</a>
         {% endif %}
@@ -140,21 +143,21 @@
 <div class="text-center hidden-xs">
     <ul class="pagination pagination-lg">
         {% if page > 1 %}
-        <li><a href="/censored?page={{ page - 1 }}{% if search %}&search={{ search }}{% endif %}{% if gc %}&gc={{ gc }}{% endif %}{% if star %}&st={{ star.code_36 }}{% endif %}{% if solo %}&solo={{ solo }}{% endif %}" rel="prev">上一頁</a></li>
+        <li><a href="/censored?page={{ page - 1 }}{% if search %}&search={{ search }}{% endif %}{% if gc %}&gc={{ gc }}{% endif %}{% if star %}&st={{ star.code_36 }}{% endif %}{% if solo %}&solo={{ solo }}{% endif %}{% if magnet %}&magnet={{ magnet }}{% endif %}" rel="prev">上一頁</a></li>
         {% endif %}
 
         {% for p in range(1, total_pages + 1) %}
             {% if p == page %}
             <li class="active"><span>{{ p }}</span></li>
             {% elif p <= 3 or p > total_pages - 3 or (p >= page - 2 and p <= page + 2) %}
-            <li><a href="/censored?page={{ p }}{% if search %}&search={{ search }}{% endif %}{% if gc %}&gc={{ gc }}{% endif %}{% if star %}&st={{ star.code_36 }}{% endif %}{% if solo %}&solo={{ solo }}{% endif %}">{{ p }}</a></li>
+            <li><a href="/censored?page={{ p }}{% if search %}&search={{ search }}{% endif %}{% if gc %}&gc={{ gc }}{% endif %}{% if star %}&st={{ star.code_36 }}{% endif %}{% if solo %}&solo={{ solo }}{% endif %}{% if magnet %}&magnet={{ magnet }}{% endif %}">{{ p }}</a></li>
             {% elif p == 4 or p == total_pages - 3 %}
             <li class="disabled"><span>...</span></li>
             {% endif %}
         {% endfor %}
 
         {% if page < total_pages %}
-        <li><a href="/censored?page={{ page + 1 }}{% if search %}&search={{ search }}{% endif %}{% if gc %}&gc={{ gc }}{% endif %}{% if star %}&st={{ star.code_36 }}{% endif %}{% if solo %}&solo={{ solo }}{% endif %}" rel="next">下一頁</a></li>
+        <li><a href="/censored?page={{ page + 1 }}{% if search %}&search={{ search }}{% endif %}{% if gc %}&gc={{ gc }}{% endif %}{% if star %}&st={{ star.code_36 }}{% endif %}{% if solo %}&solo={{ solo }}{% endif %}{% if magnet %}&magnet={{ magnet }}{% endif %}" rel="next">下一頁</a></li>
         {% endif %}
     </ul>
     <div style="margin-top:10px; margin-bottom:20px;">
