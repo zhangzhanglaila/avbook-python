@@ -50,9 +50,55 @@
            class="btn btn-sm {% if solo == '1' %}btn-info{% else %}btn-default{% endif %}">單體作品</a>
         <a href="/censored?solo=2{% if gc %}&gc={{ gc }}{% endif %}{% if star %}&st={{ star.code_36 }}{% endif %}{% if search %}&search={{ search }}{% endif %}{% if hd %}&hd={{ hd }}{% endif %}{% if sub %}&sub={{ sub }}{% endif %}"
            class="btn btn-sm {% if solo == '2' %}btn-success{% else %}btn-default{% endif %}">多人作品</a>
-        {% if star or gc or search %}
-        <span style="color: #999; margin-left: 10px;">{{ total }} 部</span>
+
+        <!-- 体位/行为下拉 -->
+        <div class="dropdown" style="display:inline-block;">
+            <button class="btn btn-sm {% if gc %}btn-warning{% else %}btn-default{% endif %} dropdown-toggle" type="button" data-toggle="dropdown">
+                {% if genre %}{{ genre.genre_dsce }}{% else %}体位・行为{% endif %} <span class="caret"></span>
+            </button>
+            <ul class="dropdown-menu" style="max-height:400px; overflow-y:auto; min-width:200px;">
+                <li class="dropdown-header">行為</li>
+                <li><a href="/censored?gc=8cb503f3126ac8dd{% if solo %}&solo={{ solo }}{% endif %}{% if star %}&st={{ star.code_36 }}{% endif %}">女上位（骑乘位）</a></li>
+                <li><a href="/censored?gc=428875c0f04324d6{% if solo %}&solo={{ solo }}{% endif %}{% if star %}&st={{ star.code_36 }}{% endif %}">口交</a></li>
+                <li><a href="/censored?gc=4fb4e70c595ecd77{% if solo %}&solo={{ solo }}{% endif %}{% if star %}&st={{ star.code_36 }}{% endif %}">乳交</a></li>
+                <li><a href="/censored?gc=4edad1d7d22acb56{% if solo %}&solo={{ solo }}{% endif %}{% if star %}&st={{ star.code_36 }}{% endif %}">舔阴</a></li>
+                <li><a href="/censored?gc=e2bc8fc08f9d0281{% if solo %}&solo={{ solo }}{% endif %}{% if star %}&st={{ star.code_36 }}{% endif %}">潮吹</a></li>
+                <li><a href="/censored?gc=73bd407530f2e2eb{% if solo %}&solo={{ solo }}{% endif %}{% if star %}&st={{ star.code_36 }}{% endif %}">吞精</a></li>
+                <li><a href="/censored?gc=22523cc0f3d6ed03{% if solo %}&solo={{ solo }}{% endif %}{% if star %}&st={{ star.code_36 }}{% endif %}">颜射</a></li>
+                <li><a href="/censored?gc=b5cf41d3b60953cd{% if solo %}&solo={{ solo }}{% endif %}{% if star %}&st={{ star.code_36 }}{% endif %}">足交</a></li>
+                <li><a href="/censored?gc=ca76971d71370971{% if solo %}&solo={{ solo }}{% endif %}{% if star %}&st={{ star.code_36 }}{% endif %}">自慰</a></li>
+                <li><a href="/censored?gc=c9f4eeaad392142d{% if solo %}&solo={{ solo }}{% endif %}{% if star %}&st={{ star.code_36 }}{% endif %}">颜面骑乘</a></li>
+                <li><a href="/censored?gc=57fc0545585013f7{% if solo %}&solo={{ solo }}{% endif %}{% if star %}&st={{ star.code_36 }}{% endif %}">极致高潮</a></li>
+                <li><a href="/censored?gc=6ed4c51058cfae58{% if solo %}&solo={{ solo }}{% endif %}{% if star %}&st={{ star.code_36 }}{% endif %}">深喉</a></li>
+                <li><a href="/censored?gc=aa519b735e04e301{% if solo %}&solo={{ solo }}{% endif %}{% if star %}&st={{ star.code_36 }}{% endif %}">69</a></li>
+                <li><a href="/censored?gc=dc63a1b05fb6d45a{% if solo %}&solo={{ solo }}{% endif %}{% if star %}&st={{ star.code_36 }}{% endif %}">打手枪</a></li>
+                <li><a href="/censored?gc=adf0cb9dc8ae7e3d{% if solo %}&solo={{ solo }}{% endif %}{% if star %}&st={{ star.code_36 }}{% endif %}">立即口交</a></li>
+                <li class="divider"></li>
+                <li class="dropdown-header">玩法</li>
+                <li><a href="/censored?gc=ed1a251836b8fa43{% if solo %}&solo={{ solo }}{% endif %}{% if star %}&st={{ star.code_36 }}{% endif %}">肛交</a></li>
+                <li><a href="/censored?gc=b6dd7905ec0d7da4{% if solo %}&solo={{ solo }}{% endif %}{% if star %}&st={{ star.code_36 }}{% endif %}">凌辱</a></li>
+                <li><a href="/censored?gc=a85dc5e367958839{% if solo %}&solo={{ solo }}{% endif %}{% if star %}&st={{ star.code_36 }}{% endif %}">监禁</a></li>
+                <li><a href="/censored?gc=ed636ef3335b3e28{% if solo %}&solo={{ solo }}{% endif %}{% if star %}&st={{ star.code_36 }}{% endif %}">拘束</a></li>
+                <li><a href="/censored?gc=146cb814900f6b36{% if solo %}&solo={{ solo }}{% endif %}{% if star %}&st={{ star.code_36 }}{% endif %}">紧缚</a></li>
+                <li><a href="/censored?gc=ad66d7f8a18ff53a{% if solo %}&solo={{ solo }}{% endif %}{% if star %}&st={{ star.code_36 }}{% endif %}">玩具</a></li>
+                <li><a href="/censored?gc=b64d55c0609046eb{% if solo %}&solo={{ solo }}{% endif %}{% if star %}&st={{ star.code_36 }}{% endif %}">按摩棒</a></li>
+                <li><a href="/censored?gc=e619cc4e48c8cc20{% if solo %}&solo={{ solo }}{% endif %}{% if star %}&st={{ star.code_36 }}{% endif %}">跳蛋</a></li>
+                <li class="divider"></li>
+                <li class="dropdown-header">體型</li>
+                <li><a href="/censored?gc=6387ceb8946b83c3{% if solo %}&solo={{ solo }}{% endif %}{% if star %}&st={{ star.code_36 }}{% endif %}">巨乳</a></li>
+                <li><a href="/censored?gc=8e6c8cf10c52df0a{% if solo %}&solo={{ solo }}{% endif %}{% if star %}&st={{ star.code_36 }}{% endif %}">超乳</a></li>
+                <li><a href="/censored?gc=eaa8cebf3db8b605{% if solo %}&solo={{ solo }}{% endif %}{% if star %}&st={{ star.code_36 }}{% endif %}">贫乳・微乳</a></li>
+                <li><a href="/censored?gc=ca740d03ea3f7e6e{% if solo %}&solo={{ solo }}{% endif %}{% if star %}&st={{ star.code_36 }}{% endif %}">大屁股</a></li>
+                <li><a href="/censored?gc=e2ae4105278002da{% if solo %}&solo={{ solo }}{% endif %}{% if star %}&st={{ star.code_36 }}{% endif %}">苗条</a></li>
+                <li><a href="/censored?gc=00f15d8f74f7fb95{% if solo %}&solo={{ solo }}{% endif %}{% if star %}&st={{ star.code_36 }}{% endif %}">娇小</a></li>
+                <li><a href="/censored?gc=0b83576a61310941{% if solo %}&solo={{ solo }}{% endif %}{% if star %}&st={{ star.code_36 }}{% endif %}">无毛</a></li>
+            </ul>
+        </div>
+
+        {% if gc and genre %}
+        <a href="/censored?{% if solo %}solo={{ solo }}&{% endif %}{% if star %}st={{ star.code_36 }}&{% endif %}{% if search %}search={{ search }}&{% endif %}" class="btn btn-sm btn-danger" title="清除类型筛选">✕ {{ genre.genre_dsce }}</a>
         {% endif %}
+        <span style="color: #999; margin-left: 10px;">{{ total }} 部</span>
     </div>
 
     <div class="row">
