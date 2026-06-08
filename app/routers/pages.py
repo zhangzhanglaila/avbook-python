@@ -224,11 +224,20 @@ async def actresses_list(
         elif age == "40":
             query = query.filter(AvmooStar.star_age >= 40)
 
-    # 排序
+    # 排序 - 按影片数排序需要子查询
     if sort == "videos":
-        query = query.order_by(AvmooStar.file_num.desc())
+        movie_count_subq = db.query(
+            AvmooStar.code_36,
+            func.count(AvmooMovie.code_36).label('mc')
+        ).join(
+            AvmooMovie, AvmooMovie.JAV_Idols.ilike(func.concat('%[', AvmooStar.code_36, ']%'))
+        ).group_by(AvmooStar.code_36).subquery()
+
+        query = query.outerjoin(
+            movie_count_subq, AvmooStar.code_36 == movie_count_subq.c.code_36
+        ).order_by(func.coalesce(movie_count_subq.c.mc, 0).desc(), AvmooStar.star_name.asc())
     elif sort == "height":
-        query = query.order_by(AvmooStar.star_height.desc())
+        query = query.order_by(func.coalesce(AvmooStar.star_height, 0).desc(), AvmooStar.star_name.asc())
     else:
         query = query.order_by(AvmooStar.star_name.asc())
 
@@ -236,8 +245,7 @@ async def actresses_list(
     stars = query.offset((page - 1) * per_page).limit(per_page).all()
     total_pages = (total + per_page - 1) // per_page
 
-    # 计算每个女优在数据库中的影片数
-    from app.models import AvmooMovie
+    # 计算每个女优在数据库中的影片数（用于显示）
     star_movie_counts = {}
     for star in stars:
         count = db.query(AvmooMovie).filter(
