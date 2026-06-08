@@ -14,7 +14,38 @@ class AvmooCrawler(BaseCrawler):
         super().__init__()
         self.host = os.getenv("AVMOO_HOST", "avmoo.shop")
         self.base_url = f"https://{self.host}/cn/"
+        self.flaresolverr_url = os.getenv("FLARESOLVERR_URL", "http://flaresolverr:8191")
         self.log = []
+
+    async def _get_via_flaresolverr(self, url: str) -> str | None:
+        """通过 FlareSolverr 获取页面内容（绕过 403）"""
+        import httpx as _httpx
+        try:
+            async with _httpx.AsyncClient(timeout=60.0) as client:
+                resp = await client.post(
+                    f"{self.flaresolverr_url}/v1",
+                    json={"cmd": "request.get", "url": url, "maxTimeout": 50000},
+                )
+                data = resp.json()
+                if data.get("status") == "ok":
+                    return data.get("solution", {}).get("response", "")
+                else:
+                    self.log.append(f"[AVMOO] FlareSolverr 错误: {data.get('message', 'unknown')}")
+                    return None
+        except Exception as e:
+            self.log.append(f"[AVMOO] FlareSolverr 请求失败: {e}")
+            return None
+
+    async def fetch(self, url: str) -> str:
+        """优先 httpx，403 时回退 FlareSolverr"""
+        try:
+            return await super().fetch(url)
+        except Exception as e:
+            if "403" in str(e):
+                html = await self._get_via_flaresolverr(url)
+                if html:
+                    return html
+            raise
 
     async def crawl_list(self, page: int = 1) -> list[str]:
         """从列表页获取影片 ID 列表"""
