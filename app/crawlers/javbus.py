@@ -436,26 +436,30 @@ class JavbusCrawler(BaseCrawler):
         self.log.append(f"[JavBus] AVMOO 共 {len(avmoo_movies)} 部，待爬取 {len(todo)} 部")
 
         count = 0
-        for m in todo:
-            if count >= max_count:
-                break
+        semaphore = asyncio.Semaphore(5)  # 并发 5 个
 
-            try:
-                movie_data = await self._crawl_single(m.censored_id, avmoo_code_36=m.code_36)
-                if movie_data:
-                    count += 1
-                    new_mags = movie_data.get("_new_magnets", 0)
-                    self.log.append(
-                        f"[JavBus] {count}/{max_count} - {m.censored_id} - "
-                        f"{movie_data.get('movie_title', '?')[:30]} | 磁力:{new_mags}条"
-                    )
-                else:
-                    self.log.append(f"[JavBus] 跳过已有: {m.censored_id}")
-            except Exception as e:
-                self.db.rollback()
-                self.log.append(f"[JavBus] 保存失败 {m.censored_id}: {e}")
+        async def process_one(m):
+            async with semaphore:
+                try:
+                    movie_data = await self._crawl_single(m.censored_id, avmoo_code_36=m.code_36)
+                    if movie_data:
+                        new_mags = movie_data.get("_new_magnets", 0)
+                        self.log.append(
+                            f"[JavBus] {m.censored_id} - "
+                            f"{movie_data.get('movie_title', '?')[:30]} | 磁力:{new_mags}条"
+                        )
+                        return True
+                except Exception as e:
+                    self.db.rollback()
+                return False
 
-            await asyncio.sleep(1)
+        # 分批并发处理
+        batch_size = 20
+        for i in range(0, min(len(todo), max_count), batch_size):
+            batch = todo[i:i+batch_size]
+            results = await asyncio.gather(*[process_one(m) for m in batch])
+            count += sum(results)
+            self.log.append(f"[JavBus] 进度: {count}/{min(len(todo), max_count)}")
 
         self.log.append(f"[JavBus] 完成，共处理 {count} 部影片")
         return self.log
