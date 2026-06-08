@@ -69,6 +69,9 @@ notepad .env
 
 # 启动
 docker-compose up -d
+
+# 导入数据库（包含影片、女优、类型等数据）
+docker exec -i avbook-python-mysql-1 mysql -u root -pavbook123 avbook < avbook.sql
 ```
 
 #### Linux / macOS 用户
@@ -81,7 +84,12 @@ cp .env.example .env
 # 编辑 .env，设置 DB_PASSWORD=你的密码（必填）
 
 docker-compose up -d
+
+# 导入数据库（包含影片、女优、类型等数据）
+docker exec -i avbook-python-mysql-1 mysql -u root -pavbook123 avbook < avbook.sql
 ```
+
+> 💡 `avbook.sql` 包含建表语句和全部数据（4500+ 影片、2200+ 女优、5000+ 磁力链接），导入即可使用，无需手动爬取。
 
 访问 http://localhost:8000
 
