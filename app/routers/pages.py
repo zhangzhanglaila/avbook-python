@@ -148,18 +148,20 @@ async def movie_detail(
     if movie.Genre:
         genre_codes = [g.strip("[]") for g in movie.Genre.split("][") if g.strip("[]")]
         if genre_codes:
-            # 用前3个类型做匹配，按匹配数量排序
             match_codes = genre_codes[:3]
-            conditions = [AvmooMovie.code_36 != movie.code_36]
+            conditions = [
+                AvmooMovie.code_36 != movie.code_36,
+                AvmooMovie.censored_id != movie.censored_id,
+            ]
             for gc in match_codes:
                 conditions.append(AvmooMovie.Genre.ilike(f"%{gc}%"))
-            from sqlalchemy import case, literal
+            from sqlalchemy import case
             match_score = sum(
                 case((AvmooMovie.Genre.ilike(f"%{gc}%"), 1), else_=0) for gc in match_codes
             )
             related = db.query(AvmooMovie).filter(*conditions).order_by(
                 match_score.desc(), AvmooMovie.code_10.desc()
-            ).limit(8).all()
+            ).limit(10).all()
 
     # 生成样品图 URL
     sample_images = []
