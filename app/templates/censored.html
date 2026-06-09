@@ -113,7 +113,8 @@
                         <img class="blur0 imgjumpnull"
                              src="https://pics.dmm.co.jp/digital/video/{{ movie.movie_pic_cover | replace('pl.jpg', 'ps.jpg') }}"
                              title="{{ movie.movie_title }}"
-                             onerror="this.onerror=null;this.src='https://pics.dmm.co.jp/digital/video/{{ movie.movie_pic_cover }}';">
+                             onerror="this.onerror=null;this.src='https://pics.dmm.co.jp/digital/video/{{ movie.movie_pic_cover }}';"
+                             onload="if(this.naturalWidth<200){this.onerror=null;this.src='https://pics.dmm.co.jp/digital/video/{{ movie.movie_pic_cover }}';}">
                     </div>
                     <div class="photo-info">
                         <span class="movie-title-text" title="{{ movie.movie_title }}">{{ movie.movie_title | replace(movie.censored_id, '') | trim }}</span>
