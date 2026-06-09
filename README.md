@@ -23,6 +23,48 @@
 - 📊 **爬虫管理**：Web 页面一键爬取，实时查看进度
 - 🔄 **增量更新**：支持增量爬取，避免重复抓取
 
+## 项目结构
+
+```
+avbook-python/
+├── app/
+│   ├── crawlers/              # 爬虫模块
+│   │   ├── base.py            # 爬虫基类（HTTP客户端、代理、重试）
+│   │   ├── avmoo.py           # AVMOO 影片爬虫（含导演/类别/演员详情）
+│   │   ├── avmoo_genre.py     # AVMOO 类型标签爬虫
+│   │   ├── javbus.py          # JavBus 影片+磁力爬虫
+│   │   ├── javbus_star.py     # JavBus 女优爬虫
+│   │   ├── javlib.py          # JAVLibrary 评分爬虫
+│   │   ├── javlib_genre.py    # JAVLibrary 类型爬虫
+│   │   ├── star_movies.py     # 指定女优全部作品爬虫
+│   │   ├── cleanup.py         # 不完整数据清理工具
+│   │   └── cli.py             # 命令行入口
+│   ├── routers/
+│   │   ├── api.py             # API 接口（磁力链接、状态修改）
+│   │   ├── pages.py           # 页面路由（影片列表、详情、女优）
+│   │   └── qbt.py             # qBittorrent 下载接口
+│   ├── templates/             # Jinja2 HTML 模板
+│   ├── models.py              # 数据库模型（SQLAlchemy ORM）
+│   ├── database.py            # 数据库连接配置
+│   └── main.py                # FastAPI 应用入口
+├── avbook.sql                 # 数据库备份（建表+数据，29MB）
+├── docker-compose.yml         # Docker 编排（app + mysql + flaresolverr）
+├── Dockerfile                 # 应用镜像构建
+├── requirements.txt           # Python 依赖
+├── .env.example               # 环境变量模板
+└── README.md
+```
+
+### 核心爬虫说明
+
+| 爬虫 | 数据来源 | 爬取内容 | 输出表 |
+|------|----------|----------|--------|
+| `avmoo` | AVMOO | 影片详情、导演、片商、类别、演员详情 | avbook_avmoo_* |
+| `javbus` | JavBus | 影片详情、磁力链接 | avbook_javbus_* |
+| `javbus_avmoo` | JavBus | 根据 AVMOO 番号补磁力 | avbook_javbus_magnet |
+| `javlib` | JAVLibrary | 评分、社区统计 | avbook_javlib_movie |
+| `star_movies` | AVMOO | 指定女优的全部作品 | avbook_avmoo_movie |
+
 ## 为什么用 Python 重写？
 
 | 优势 | 说明 |
