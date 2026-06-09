@@ -194,42 +194,26 @@
     <h4>樣品圖像</h4>
     <div id="sample-waterfall">
         {% for img in sample_images %}
-        <a class="sample-box" href="https://pics.dmm.co.jp/digital/video/{{ img }}" title="{{ movie.movie_title }}" style="display:none;">
+        <a class="sample-box" href="https://pics.dmm.co.jp/digital/video/{{ img }}" title="{{ movie.movie_title }}">
             <div class="photo-frame">
-                <img class="sample-img-load" src="https://pics.dmm.co.jp/digital/video/{{ img }}">
+                <img class="sample-img-load" src="https://pics.dmm.co.jp/digital/video/{{ img }}"
+                     onerror="this.onerror=null;this.closest('.sample-box').remove();"
+                     onload="if(this.naturalWidth<150){this.closest('.sample-box').remove();}">
             </div>
         </a>
         {% endfor %}
     </div>
     <script>
         $(function() {
-            var boxes = $('.sample-box');
-            var imgs = boxes.find('.sample-img-load');
-            var total = imgs.length, done = 0;
-            imgs.each(function() {
-                var img = this;
-                function finish() {
-                    done++;
-                    if (done >= total) {
-                        imgs.each(function() {
-                            var box = $(this).closest('.sample-box');
-                            if (this.naturalWidth >= 150) box.show();
-                            else box.remove();
-                        });
-                        $('#sample-waterfall').magnificPopup({
-                            delegate: 'a:visible',
-                            type: 'image',
-                            closeOnContentClick: false,
-                            closeBtnInside: false,
-                            mainClass: 'mfp-with-zoom mfp-img-mobile',
-                            image: { verticalFit: true },
-                            gallery: { enabled: true },
-                            zoom: { enabled: true, duration: 300 }
-                        });
-                    }
-                }
-                if (img.complete) finish();
-                else { img.onload = finish; img.onerror = function() { done++; if(done>=total) boxes.remove(); }; }
+            $('#sample-waterfall').magnificPopup({
+                delegate: 'a',
+                type: 'image',
+                closeOnContentClick: false,
+                closeBtnInside: false,
+                mainClass: 'mfp-with-zoom mfp-img-mobile',
+                image: { verticalFit: true },
+                gallery: { enabled: true },
+                zoom: { enabled: true, duration: 300 }
             });
         });
     </script>
