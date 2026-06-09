@@ -128,15 +128,17 @@ docker-compose up -d
 
 访问 http://localhost:8000
 
-#### 日常启动（已部署过）
+#### 日常启动（已部署过，数据库已有数据）
 
 1. 打开 Docker Desktop，等状态栏显示 Docker is running
 2. 打开 CMD 或 PowerShell：
 
 ```bash
-cd D:\avbook-python
+cd avbook-python
 docker-compose up -d
 ```
+
+> ⚠️ 数据库数据保存在 `mysql_data/` 目录中，只要不删除这个目录，数据就不会丢失。不需要重新导入 `avbook.sql`。
 
 #### 常用命令
 
