@@ -194,11 +194,11 @@
     <h4>樣品圖像</h4>
     <div id="sample-waterfall">
         {% for img in sample_images %}
-        <a class="sample-box" href="https://pics.dmm.co.jp/digital/video/{{ img }}" title="{{ movie.movie_title }}" style="opacity:0;">
+        <a class="sample-box" href="https://pics.dmm.co.jp/digital/video/{{ img }}" title="{{ movie.movie_title }}" style="display:none;">
             <div class="photo-frame">
                 <img class="sample-img-load" src="https://pics.dmm.co.jp/digital/video/{{ img }}"
                      onerror="this.onerror=null;this.closest('.sample-box').remove();"
-                     onload="if(this.naturalWidth>=150){this.closest('.sample-box').style.opacity='1';}else{this.closest('.sample-box').remove();}">
+                     onload="if(this.naturalWidth>=150){this.closest('.sample-box').style.display='';}else{this.closest('.sample-box').remove();}">
             </div>
         </a>
         {% endfor %}
