@@ -50,7 +50,8 @@ async def get_magnetlinks(
         if javbus_movie and javbus_movie.gid:
             query = query.filter(JavbusMagnet.gid == javbus_movie.gid)
         else:
-            return ""
+            # 没有 javbus gid，直接按 censored_id 查（含 btsow 来源的磁力）
+            query = query.filter(JavbusMagnet.censored_id == censored_id)
     magnets = query.order_by(JavbusMagnet.have_hd.desc(), JavbusMagnet.magnet_type.desc()).all()
 
     html = ""

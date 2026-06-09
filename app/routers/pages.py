@@ -112,13 +112,15 @@ async def movie_detail(
     if not movie:
         return HTMLResponse(content="影片未找到", status_code=404)
 
-    # 获取磁力链接（通过 avmoo_code_36 关联）
+    # 获取磁力链接（通过 censored_id 直接关联，兼容有无gid）
     magnets = []
     javbus_movie = db.query(JavbusMovie).filter(JavbusMovie.avmoo_code_36 == movie.code_36).first()
     if not javbus_movie:
         javbus_movie = db.query(JavbusMovie).filter(JavbusMovie.censored_id == censored_id).first()
     if javbus_movie and javbus_movie.gid:
         magnets = db.query(JavbusMagnet).filter(JavbusMagnet.gid == javbus_movie.gid).all()
+    if not magnets:
+        magnets = db.query(JavbusMagnet).filter(JavbusMagnet.censored_id == censored_id).all()
 
     # 获取评分
     javlib = db.query(JavlibMovie).filter(JavlibMovie.censored_id == censored_id).first()
