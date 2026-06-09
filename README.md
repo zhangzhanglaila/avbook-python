@@ -67,11 +67,8 @@ copy .env.example .env
 # 用记事本打开 .env，设置 DB_PASSWORD=你的密码（必填）
 notepad .env
 
-# 启动
+# 启动（首次会自动导入 avbook.sql，约1-2分钟）
 docker-compose up -d
-
-# 导入数据库（包含影片、女优、类型等数据）
-docker exec -i avbook-python-mysql-1 mysql -u root -pavbook123 avbook < avbook.sql
 ```
 
 #### Linux / macOS 用户
@@ -83,13 +80,11 @@ cd avbook-python
 cp .env.example .env
 # 编辑 .env，设置 DB_PASSWORD=你的密码（必填）
 
+# 启动（首次会自动导入 avbook.sql，约1-2分钟）
 docker-compose up -d
-
-# 导入数据库（包含影片、女优、类型等数据）
-docker exec -i avbook-python-mysql-1 mysql -u root -pavbook123 avbook < avbook.sql
 ```
 
-> 💡 `avbook.sql` 包含建表语句和全部数据（4500+ 影片、2200+ 女优、5000+ 磁力链接），导入即可使用，无需手动爬取。
+> 💡 `avbook.sql` 包含建表语句和全部数据（11,000+ 影片、2,300+ 女优、84,000+ 磁力链接），首次启动自动导入，无需手动操作。
 
 访问 http://localhost:8000
 
@@ -156,8 +151,14 @@ python run.py
 在本地 CMD 或 PowerShell 中执行（不需要进入 Docker 容器）：
 
 ```bash
-# 爬取 AVMOO 影片信息
+# 爬取 AVMOO 影片（含导演、类别、演员详情）
 docker exec avbook-python-app-1 python -m app.crawlers.cli avmoo --max 100
+
+# 根据 AVMOO 影片番号爬取 JavBus 磁力（推荐，自动关联）
+docker exec avbook-python-app-1 python -m app.crawlers.cli javbus_avmoo --max 500
+
+# 爬取指定女优的所有影片
+docker exec avbook-python-app-1 python -m app.crawlers.cli star_movies --max 50
 
 # 爬取 AVMOO 女优详情
 docker exec avbook-python-app-1 python -m app.crawlers.cli star --max 100
@@ -165,14 +166,17 @@ docker exec avbook-python-app-1 python -m app.crawlers.cli star --max 100
 # 爬取导演/片商/发行商/系列名称
 docker exec avbook-python-app-1 python -m app.crawlers.cli detail --max 100
 
-# 爬取 JavBus 磁力链接
+# 爬取 JavBus 首页影片+磁力
 docker exec avbook-python-app-1 python -m app.crawlers.cli javbus --max 100
 
 # 爬取 JAVLibrary 评分数据
 docker exec avbook-python-app-1 python -m app.crawlers.cli javlib --max 100
+
+# 清理不完整数据
+docker exec avbook-python-app-1 python -m app.crawlers.cli cleanup
 ```
 
-建议执行顺序：avmoo → star → detail → javbus → javlib
+建议执行顺序：avmoo → javbus_avmoo → star → javlib
 
 ## 常见问题
 
