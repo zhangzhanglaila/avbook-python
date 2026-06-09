@@ -93,25 +93,25 @@ avbook-python/
 
 ## 快速开始
 
-### 方式一：Docker（推荐）
+### 方式一：下载 Release（推荐，开箱即用）
 
-#### Windows 用户
-
-1. 先打开 Docker Desktop，等启动完成（状态栏显示 Docker is running）
-2. 打开 CMD 或 PowerShell，执行以下命令：
+1. 从 [Releases](https://github.com/zhangzhanglaila/avbook-python/releases) 下载 `avbook-python.zip`
+2. 解压到任意目录
+3. 确保已安装 [Docker Desktop](https://www.docker.com/products/docker-desktop/) 并启动
+4. 打开 CMD / PowerShell / 终端：
 
 ```bash
-git clone https://github.com/zhangzhanglaila/avbook-python.git
 cd avbook-python
-
-# 创建配置文件（密码已预设为 avbook123，无需修改）
-copy .env.example .env
-
-# 启动（首次会自动导入 avbook.sql，约1-2分钟）
 docker-compose up -d
 ```
 
-#### Linux / macOS 用户
+> 💡 Release 包含完整数据库（`mysql_data/`），**无需导入 SQL，启动即可用**。首次约 30 秒。
+
+访问 http://localhost:8000
+
+---
+
+### 方式二：Git Clone（开发者方式）
 
 ```bash
 git clone https://github.com/zhangzhanglaila/avbook-python.git
@@ -124,11 +124,24 @@ cp .env.example .env
 docker-compose up -d
 ```
 
-> 💡 `avbook.sql` 包含建表语句和全部数据（11,000+ 影片、2,300+ 女优、84,000+ 磁力链接），首次启动自动导入，无需手动操作。
+> 💡 `avbook.sql` 包含全部数据（11,000+ 影片、2,300+ 女优、84,000+ 磁力链接），首次启动自动导入。
 
 访问 http://localhost:8000
 
-#### 日常启动（已部署过，数据库已有数据）
+---
+
+### 两种方式的区别
+
+| | Release（方式一） | Git Clone（方式二） |
+|---|---|---|
+| 下载大小 | ~160MB | ~30MB |
+| 首次启动 | 立即可用（~30秒） | 需等导入（~1-2分钟） |
+| 包含数据 | mysql_data/（已导入） | avbook.sql（需导入） |
+| 适合人群 | 普通用户 | 开发者 |
+
+---
+
+### 日常启动（已部署过，数据库已有数据）
 
 1. 打开 Docker Desktop，等状态栏显示 Docker is running
 2. 打开 CMD 或 PowerShell：
