@@ -191,13 +191,13 @@
     {% endif %}
 
     {% if sample_images %}
-    <div id="sample-section" style="display:none;">
     <h4>樣品圖像</h4>
     <div id="sample-waterfall">
         {% for img in sample_images %}
-        <a class="sample-box" href="https://pics.dmm.co.jp/digital/video/{{ img }}" title="{{ movie.movie_title }}" style="display:none;">
+        <a class="sample-box" href="https://pics.dmm.co.jp/digital/video/{{ img }}" title="{{ movie.movie_title }}">
             <div class="photo-frame">
-                <img class="sample-img-load" src="https://pics.dmm.co.jp/digital/video/{{ img }}">
+                <img class="sample-img-load" src="https://pics.dmm.co.jp/digital/video/{{ img }}"
+                     onerror="this.onerror=null;this.closest('.sample-box').style.display='none';">
             </div>
         </a>
         {% endfor %}
@@ -205,7 +205,7 @@
     <script>
         $(function() {
             $('#sample-waterfall').magnificPopup({
-                delegate: 'a:visible',
+                delegate: 'a',
                 type: 'image',
                 closeOnContentClick: false,
                 closeBtnInside: false,
@@ -214,29 +214,8 @@
                 gallery: { enabled: true },
                 zoom: { enabled: true, duration: 300 }
             });
-            var total = $('.sample-img-load').length, loaded = 0, hasReal = false;
-            $('.sample-img-load').each(function() {
-                var img = this;
-                if (img.complete) {
-                    onDone(img);
-                } else {
-                    img.onload = function() { onDone(img); };
-                    img.onerror = function() { onDone(img); };
-                }
-            });
-            function onDone(img) {
-                loaded++;
-                if (img.naturalWidth >= 150) {
-                    $(img).closest('.sample-box').show();
-                    hasReal = true;
-                }
-                if (loaded >= total && hasReal) {
-                    $('#sample-section').show();
-                }
-            }
         });
     </script>
-    </div>
     {% endif %}
 
     <h4>同類影片</h4>
