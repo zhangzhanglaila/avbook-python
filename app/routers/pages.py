@@ -143,14 +143,22 @@ async def movie_detail(
         star_codes = [s.strip("[]") for s in movie.JAV_Idols.split("][") if s.strip("[]")]
         stars = db.query(AvmooStar).filter(AvmooStar.code_36.in_(star_codes)).all() if star_codes else []
 
-    # 获取同类影片
+    # 获取同类影片（按类型匹配度排序，优先匹配多个类型）
     related = []
     if movie.Genre:
         genre_codes = [g.strip("[]") for g in movie.Genre.split("][") if g.strip("[]")]
         if genre_codes:
-            related = db.query(AvmooMovie).filter(
-                AvmooMovie.Genre.ilike(f"%{genre_codes[0]}%"),
-                AvmooMovie.code_36 != movie.code_36
+            # 用前3个类型做匹配，按匹配数量排序
+            match_codes = genre_codes[:3]
+            conditions = [AvmooMovie.code_36 != movie.code_36]
+            for gc in match_codes:
+                conditions.append(AvmooMovie.Genre.ilike(f"%{gc}%"))
+            from sqlalchemy import case, literal
+            match_score = sum(
+                case((AvmooMovie.Genre.ilike(f"%{gc}%"), 1), else_=0) for gc in match_codes
+            )
+            related = db.query(AvmooMovie).filter(*conditions).order_by(
+                match_score.desc(), AvmooMovie.code_10.desc()
             ).limit(8).all()
 
     # 生成样品图 URL
