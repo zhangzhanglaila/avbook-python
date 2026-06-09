@@ -37,10 +37,10 @@ class BaseCrawler:
             try:
                 async with self.get_client() as client:
                     resp = await client.get(url)
-                    resp.raise_for_status()
-                    return resp.text
+                    if resp.status_code < 400:
+                        return resp.text
             except Exception:
-                pass  # 代理失败，尝试直连
+                pass
         # 直连
         kwargs = {
             "headers": self.headers,
