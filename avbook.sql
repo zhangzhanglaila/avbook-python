@@ -16,13 +16,21 @@
 /*!40111 SET @OLD_SQL_NOTES=@@SQL_NOTES, SQL_NOTES=0 */;
 
 --
+-- Current Database: `avbook`
+--
+
+-- CREATE DATABASE /*!32312 IF NOT EXISTS*/ `avbook` /*!40100 DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci */;
+
+-- USE `avbook`;
+
+--
 -- Table structure for table `avbook_avmoo_director`
 --
 
 DROP TABLE IF EXISTS `avbook_avmoo_director`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8 */;
-CREATE TABLE `avbook_avmoo_director` (
+CREATE TABLE IF NOT EXISTS `avbook_avmoo_director` (
   `code_36` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL,
   `code_10` int(11) DEFAULT NULL,
   `director_name` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
@@ -47,7 +55,7 @@ UNLOCK TABLES;
 DROP TABLE IF EXISTS `avbook_avmoo_genre`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8 */;
-CREATE TABLE `avbook_avmoo_genre` (
+CREATE TABLE IF NOT EXISTS `avbook_avmoo_genre` (
   `genre_code` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL,
   `genre_dsce` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `genre_category` varchar(20) COLLATE utf8mb4_unicode_ci DEFAULT '',
@@ -72,7 +80,7 @@ UNLOCK TABLES;
 DROP TABLE IF EXISTS `avbook_avmoo_label`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8 */;
-CREATE TABLE `avbook_avmoo_label` (
+CREATE TABLE IF NOT EXISTS `avbook_avmoo_label` (
   `code_36` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL,
   `code_10` int(11) DEFAULT NULL,
   `label_name` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
@@ -96,7 +104,7 @@ UNLOCK TABLES;
 DROP TABLE IF EXISTS `avbook_avmoo_movie`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8 */;
-CREATE TABLE `avbook_avmoo_movie` (
+CREATE TABLE IF NOT EXISTS `avbook_avmoo_movie` (
   `code_36` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL,
   `code_10` int(11) DEFAULT NULL,
   `censored_id` varchar(20) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
@@ -149,7 +157,7 @@ UNLOCK TABLES;
 DROP TABLE IF EXISTS `avbook_avmoo_series`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8 */;
-CREATE TABLE `avbook_avmoo_series` (
+CREATE TABLE IF NOT EXISTS `avbook_avmoo_series` (
   `code_36` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL,
   `code_10` int(11) DEFAULT NULL,
   `series_name` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
@@ -173,7 +181,7 @@ UNLOCK TABLES;
 DROP TABLE IF EXISTS `avbook_avmoo_star`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8 */;
-CREATE TABLE `avbook_avmoo_star` (
+CREATE TABLE IF NOT EXISTS `avbook_avmoo_star` (
   `code_36` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL,
   `code_10` int(11) DEFAULT NULL,
   `star_name` varchar(128) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
@@ -211,7 +219,7 @@ UNLOCK TABLES;
 DROP TABLE IF EXISTS `avbook_avmoo_studio`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8 */;
-CREATE TABLE `avbook_avmoo_studio` (
+CREATE TABLE IF NOT EXISTS `avbook_avmoo_studio` (
   `code_36` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL,
   `code_10` int(11) DEFAULT NULL,
   `studio_name` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
@@ -235,7 +243,7 @@ UNLOCK TABLES;
 DROP TABLE IF EXISTS `avbook_crawler_404`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8 */;
-CREATE TABLE `avbook_crawler_404` (
+CREATE TABLE IF NOT EXISTS `avbook_crawler_404` (
   `intable_name` varchar(50) COLLATE utf8mb4_unicode_ci NOT NULL,
   `code_36` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL,
   PRIMARY KEY (`intable_name`,`code_36`)
@@ -259,7 +267,7 @@ UNLOCK TABLES;
 DROP TABLE IF EXISTS `avbook_javbus_magnet`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8 */;
-CREATE TABLE `avbook_javbus_magnet` (
+CREATE TABLE IF NOT EXISTS `avbook_javbus_magnet` (
   `magnet_xt` varchar(64) COLLATE utf8mb4_unicode_ci NOT NULL,
   `gid` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL,
   `censored_id` varchar(64) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
@@ -299,7 +307,7 @@ UNLOCK TABLES;
 DROP TABLE IF EXISTS `avbook_javbus_movie`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8 */;
-CREATE TABLE `avbook_javbus_movie` (
+CREATE TABLE IF NOT EXISTS `avbook_javbus_movie` (
   `censored_id` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL,
   `gid` varchar(20) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `movie_title` varchar(500) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
@@ -339,7 +347,7 @@ UNLOCK TABLES;
 DROP TABLE IF EXISTS `avbook_javbus_series`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8 */;
-CREATE TABLE `avbook_javbus_series` (
+CREATE TABLE IF NOT EXISTS `avbook_javbus_series` (
   `code_36` varchar(10) NOT NULL DEFAULT '',
   `series_name` varchar(256) DEFAULT NULL,
   `code_10` int(12) unsigned DEFAULT '0',
@@ -365,7 +373,7 @@ UNLOCK TABLES;
 DROP TABLE IF EXISTS `avbook_javbus_star`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8 */;
-CREATE TABLE `avbook_javbus_star` (
+CREATE TABLE IF NOT EXISTS `avbook_javbus_star` (
   `star_id` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL,
   `star_name` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `star_pic` varchar(500) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
@@ -397,7 +405,7 @@ UNLOCK TABLES;
 DROP TABLE IF EXISTS `avbook_javbus_studio`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8 */;
-CREATE TABLE `avbook_javbus_studio` (
+CREATE TABLE IF NOT EXISTS `avbook_javbus_studio` (
   `code_36` varchar(10) NOT NULL DEFAULT '',
   `studio_name` varchar(256) DEFAULT NULL,
   `code_10` int(12) unsigned DEFAULT '0',
@@ -422,7 +430,7 @@ UNLOCK TABLES;
 DROP TABLE IF EXISTS `avbook_javlib_genre`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8 */;
-CREATE TABLE `avbook_javlib_genre` (
+CREATE TABLE IF NOT EXISTS `avbook_javlib_genre` (
   `genre_code` varchar(10) COLLATE utf8mb4_unicode_ci NOT NULL,
   `genre_dsce` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   PRIMARY KEY (`genre_code`)
@@ -445,7 +453,7 @@ UNLOCK TABLES;
 DROP TABLE IF EXISTS `avbook_javlib_movie`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8 */;
-CREATE TABLE `avbook_javlib_movie` (
+CREATE TABLE IF NOT EXISTS `avbook_javlib_movie` (
   `code_36` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL,
   `code_10` int(11) DEFAULT NULL,
   `censored_id` varchar(20) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
@@ -477,6 +485,10 @@ LOCK TABLES `avbook_javlib_movie` WRITE;
 /*!40000 ALTER TABLE `avbook_javlib_movie` DISABLE KEYS */;
 /*!40000 ALTER TABLE `avbook_javlib_movie` ENABLE KEYS */;
 UNLOCK TABLES;
+
+--
+-- Dumping routines for database 'avbook'
+--
 /*!40103 SET TIME_ZONE=@OLD_TIME_ZONE */;
 
 /*!40101 SET SQL_MODE=@OLD_SQL_MODE */;
@@ -487,4 +499,4 @@ UNLOCK TABLES;
 /*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
 /*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;
 
--- Dump completed on 2026-06-09 14:02:12
+-- Dump completed on 2026-06-09 14:03:47
