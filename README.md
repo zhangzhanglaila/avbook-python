@@ -190,69 +190,97 @@ python run.py
 
 在本地 CMD 或 PowerShell 中执行（不需要进入 Docker 容器）：
 
+#### 爬取 AVMOO 最新影片
+
 ```bash
-# 爬取 AVMOO 影片（含导演、类别、演员详情）
-docker exec avbook-python-app-1 python -m app.crawlers.cli avmoo --max 100
+# 爬取 AVMOO 首页列表的影片（含导演、类别、演员详情）
+# --max 控制总数，每页30部，会自动翻页
+docker exec avbook-python-app-1 python -m app.crawlers.cli avmoo --max 500
+```
 
-# 根据 AVMOO 影片番号爬取 JavBus 磁力（推荐，自动关联）
-docker exec avbook-python-app-1 python -m app.crawlers.cli javbus_avmoo --max 500
+⚠️ 只能爬到 AVMOO 首页列表中出现的影片（通常是最近发布的），不是全站所有影片。
 
-# 爬取指定女优的所有影片
-docker exec avbook-python-app-1 python -m app.crawlers.cli star_movies --max 50
+#### 爬取 JavBus 磁力
 
-# 爬取 AVMOO 女优详情
-docker exec avbook-python-app-1 python -m app.crawlers.cli star --max 100
+```bash
+# 根据 AVMOO 已有影片的番号，去 JavBus 爬取对应的磁力链接
+# 必须在 avmoo 之后执行，自动通过番号关联
+docker exec avbook-python-app-1 python -m app.crawlers.cli javbus_avmoo --max 2000
+```
 
-# 爬取导演/片商/发行商/系列名称
-docker exec avbook-python-app-1 python -m app.crawlers.cli detail --max 100
+#### 爬取指定女优的全部作品
 
-# 爬取 JavBus 首页影片+磁力
-docker exec avbook-python-app-1 python -m app.crawlers.cli javbus --max 100
+需要先编辑 `app/crawlers/star_movies.py` 文件，修改 `STARS` 列表：
 
-# 爬取 JAVLibrary 评分数据
-docker exec avbook-python-app-1 python -m app.crawlers.cli javlib --max 100
+```python
+# 格式：("star_id", "女优名")
+# star_id 从 AVMOO 女优页面 URL 获取，如 https://avmoo.shop/cn/star/xxxxxxxx
+STARS = [
+    ("1971f1973cf8172f", "椎名そら"),
+    ("aa1709fc6ffeb4f6", "三上悠亜"),
+    # 添加更多女优...
+]
+```
 
-# 清理不完整数据
+然后执行：
+
+```bash
+# 爬取 STARS 列表中所有女优的全部影片
+docker exec avbook-python-app-1 python -m app.crawlers.cli star_movies --max 1000
+
+# 爬完后补磁力
+docker exec avbook-python-app-1 python -m app.crawlers.cli javbus_avmoo --max 5000
+```
+
+#### 爬取 JAVLibrary 评分
+
+```bash
+docker exec avbook-python-app-1 python -m app.crawlers.cli javlib --max 500
+```
+
+#### 清理不完整数据
+
+```bash
+# 删除无类别、无演员、无磁力等不完整记录
 docker exec avbook-python-app-1 python -m app.crawlers.cli cleanup
 ```
 
 ### 爬取新数据的完整流程
 
-`avbook.sql` 已包含 11,000+ 影片。如果想爬取更新的数据：
+`avbook.sql` 已包含 11,000+ 影片。如果想爬取更多数据：
 
 ```bash
-# 第1步：爬取 AVMOO 最新影片（每页30部，--max 控制总数）
+# 第1步：爬取 AVMOO 最新影片
 docker exec avbook-python-app-1 python -m app.crawlers.cli avmoo --max 500
 
-# 第2步：根据 AVMOO 番号去 JavBus 补磁力（必须在 avmoo 之后执行）
-docker exec avbook-python-app-1 python -m app.crawlers.cli javbus_avmoo --max 1000
+# 第2步：根据 AVMOO 番号补 JavBus 磁力（必须在 avmoo 之后）
+docker exec avbook-python-app-1 python -m app.crawlers.cli javbus_avmoo --max 2000
 
-# 第3步：爬取 JAVLibrary 评分（可选）
+# 第3步（可选）：爬取 JAVLibrary 评分
 docker exec avbook-python-app-1 python -m app.crawlers.cli javlib --max 500
-```
 
-### 爬取指定女优的全部作品
-
-```bash
-# 爬取指定女优的所有影片+磁力
-# 需要修改 app/crawlers/star_movies.py 中的 STARS 列表
-docker exec avbook-python-app-1 python -m app.crawlers.cli star_movies --max 500
-```
-
-### 导出更新后的数据库
-
-爬取新数据后，导出新的 `avbook.sql` 备份：
-
-```bash
+# 第4步：导出更新后的数据库
 docker exec avbook-python-mysql-1 bash -c "mysqldump -uroot -pavbook123 --default-character-set=utf8mb4 --single-transaction --skip-extended-insert avbook 2>/dev/null" > avbook.sql
 ```
+
+### 各命令说明
+
+| 命令 | 数据来源 | 爬取范围 | 输出 |
+|------|----------|----------|------|
+| `avmoo` | AVMOO 首页 | 最新影片（翻页） | 影片+导演+类别+演员详情 |
+| `javbus_avmoo` | JavBus | AVMOO 已有番号对应的磁力 | 磁力链接 |
+| `javbus` | JavBus 首页 | 最新影片（翻页） | 影片+磁力（不关联AVMOO） |
+| `star_movies` | AVMOO 女优页 | 指定女优的全部作品 | 影片+详情 |
+| `javlib` | JAVLibrary | 最新影片 | 评分+社区统计 |
+| `cleanup` | 数据库 | 不完整记录 | 删除无效数据 |
 
 ### 爬虫注意事项
 
 - 🔒 AVMOO 有反爬机制，爬太快会被封 IP（403），建议间隔 1-2 秒
 - 🌐 需要代理才能访问 AVMOO 和 JavBus
-- 📊 `javbus_avmoo` 会自动关联 AVMOO 影片和 JavBus 磁力
-- 🧹 `cleanup` 命令可清理不完整的数据（无类别、无演员的影片）
+- 📊 `javbus_avmoo` 必须在 `avmoo` 之后执行（依赖 AVMOO 的番号）
+- ⚠️ `avmoo` 只能爬首页列表中的影片，不是全站
+- ⚠️ `javbus` 从 JavBus 首页爬，不与 AVMOO 关联
 
 ## 常见问题
 
