@@ -165,9 +165,9 @@ async def movie_detail(
             else:
                 # 直接存储的图片路径
                 sample_images = [s for s in str(movie.sample_dmm).split('|') if s]
-        else:
-            # 默认生成 20 张
-            for i in range(21):
+        elif movie.sample_dmm is None:
+            # sample_dmm 未爬取，默认生成候选列表，模板 onerror 兜底
+            for i in range(1, 21):
                 sample_images.append(f"{heade}jp-{i}.jpg")
 
     return templates.TemplateResponse("movie.html", {

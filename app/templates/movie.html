@@ -64,7 +64,7 @@
     <div class="row movie">
         <div class="col-md-9 screencap">
             <a class="bigImage" href="https://pics.dmm.co.jp/digital/video/{{ movie.movie_pic_cover }}">
-                <img class="bigImagesrc" src="https://pics.dmm.co.jp/digital/video/{{ movie.movie_pic_cover }}">
+                <img class="bigImagesrc" src="https://pics.dmm.co.jp/digital/video/{{ movie.movie_pic_cover }}" onerror="this.onerror=null;this.src='/static/avbook/nowprinting.gif';">
             </a>
         </div>
         <div class="col-md-3 info">
@@ -196,7 +196,9 @@
         {% for img in sample_images %}
         <a class="sample-box" href="https://pics.dmm.co.jp/digital/video/{{ img }}" title="{{ movie.movie_title }}">
             <div class="photo-frame">
-                <img class="sample-img-load" src="https://pics.dmm.co.jp/digital/video/{{ img | replace('jp-', '-') }}">
+                <img class="sample-img-load" loading="lazy" src="https://pics.dmm.co.jp/digital/video/{{ img }}"
+                     onerror="this.onerror=null;this.closest('.sample-box').style.display='none';"
+                     onload="if(this.naturalWidth<150){this.closest('.sample-box').style.display='none';}">
             </div>
         </a>
         {% endfor %}
@@ -222,7 +224,7 @@
         {% for more in related %}
         <a title="{{ more.movie_title }}" class="movie-box" href="/movie?censored_id={{ more.censored_id }}" style="display:inline-block; margin:5px;">
             <div class="photo-frame">
-                <img src="https://pics.dmm.co.jp/digital/video/{{ more.movie_pic_cover | replace('pl.jpg', 'ps.jpg') }}">
+                <img src="https://pics.dmm.co.jp/digital/video/{{ more.movie_pic_cover | replace('pl.jpg', 'ps.jpg') }}" onerror="this.onerror=null;this.src='/static/avbook/nowprinting.gif';">
             </div>
             <div class="photo-info" style="height:36px; overflow:hidden; text-align:center;">
                 <span>{{ more.censored_id }}</span>
