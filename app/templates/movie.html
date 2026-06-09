@@ -196,7 +196,7 @@
         {% for img in sample_images %}
         <a class="sample-box" href="https://pics.dmm.co.jp/digital/video/{{ img }}" title="{{ movie.movie_title }}">
             <div class="photo-frame">
-                <img class="sample-img-load" loading="lazy" src="https://pics.dmm.co.jp/digital/video/{{ img }}"
+                <img class="sample-img-load" src="https://pics.dmm.co.jp/digital/video/{{ img }}"
                      onerror="this.onerror=null;this.closest('.sample-box').style.display='none';"
                      onload="if(this.naturalWidth<150){this.closest('.sample-box').style.display='none';}">
             </div>
