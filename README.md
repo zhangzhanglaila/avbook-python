@@ -62,10 +62,8 @@
 git clone https://github.com/zhangzhanglaila/avbook-python.git
 cd avbook-python
 
-# 创建配置文件
+# 创建配置文件（密码已预设为 avbook123，无需修改）
 copy .env.example .env
-# 用记事本打开 .env，设置 DB_PASSWORD=你的密码（必填）
-notepad .env
 
 # 启动（首次会自动导入 avbook.sql，约1-2分钟）
 docker-compose up -d
@@ -77,8 +75,8 @@ docker-compose up -d
 git clone https://github.com/zhangzhanglaila/avbook-python.git
 cd avbook-python
 
+# 创建配置文件（密码已预设为 avbook123，无需修改）
 cp .env.example .env
-# 编辑 .env，设置 DB_PASSWORD=你的密码（必填）
 
 # 启动（首次会自动导入 avbook.sql，约1-2分钟）
 docker-compose up -d
@@ -191,12 +189,6 @@ copy .env.example .env
 ```
 
 然后用记事本打开 `.env`，设置 `DB_PASSWORD=你的密码`，保存后重新执行 `docker-compose up -d`。
-
-### Q: 执行 `docker-compose up -d` 报错 `DB_PASSWORD variable is not set`
-
-**原因**：`.env` 文件中 `DB_PASSWORD` 为空。
-
-**解决**：打开 `.env` 文件，给 `DB_PASSWORD` 设一个值，比如 `DB_PASSWORD=avbook123`。
 
 ### Q: 执行 `docker-compose up -d` 报错 `failed to resolve reference` 或 `no such host`
 
