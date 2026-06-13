@@ -378,12 +378,12 @@ class JavbusCrawler(BaseCrawler):
                 self.db.merge(star)
         self.db.commit()
 
+        # 提取磁力数据（不存入 JavbusMovie）
+        magnets = movie_data.pop("_magnets_from_page", [])
+
         movie = JavbusMovie(**movie_data)
         self.db.merge(movie)
         self.db.commit()
-
-        # 使用页面中提取的磁力链接（不依赖 AJAX）
-        magnets = movie_data.pop("_magnets_from_page", [])
         if not magnets:
             # 回退到 AJAX 接口
             magnets = await self.crawl_magnet(movie_data.get("gid", ""), censored_id)
@@ -517,8 +517,11 @@ class JavbusCrawler(BaseCrawler):
                             f"{movie_data.get('movie_title', '?')[:30]} | 磁力:{new_mags}条"
                         )
                         return True
+                    else:
+                        self.log.append(f"[JavBus] 跳过: {m.censored_id}")
                 except Exception as e:
                     self.db.rollback()
+                    self.log.append(f"[JavBus] 错误 {m.censored_id}: {e}")
                 return False
 
         # 分批并发处理
