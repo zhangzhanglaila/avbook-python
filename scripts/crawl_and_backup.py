@@ -81,7 +81,8 @@ def backup_database():
     now = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
     subprocess.run(["git", "commit", "-m", f"data: auto backup ({now})"],
                   capture_output=True, timeout=15)
-    subprocess.run(["git", "push", "origin", "main"],
+    subprocess.run(["git", "-c", "http.proxy=http://127.0.0.1:7897", "-c", "https.proxy=http://127.0.0.1:7897",
+                    "push", "origin", "main"],
                   capture_output=True, timeout=30)
     print(f"备份完成: {now}")
     return True
