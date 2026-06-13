@@ -15,6 +15,30 @@ class JavbusCrawler(BaseCrawler):
         # 绕过年龄验证
         self.headers["Cookie"] = "existmag=all"
 
+    async def fetch_with_playwright(self, url: str) -> str:
+        """使用 Playwright 绕过 Cloudflare 验证"""
+        from playwright.async_api import async_playwright
+        async with async_playwright() as p:
+            browser = await p.chromium.launch(headless=True)
+            try:
+                context = await browser.new_context(
+                    user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+                    locale="zh-CN",
+                )
+                # 设置 cookie 绕过年龄验证
+                await context.add_cookies([{
+                    "name": "existmag",
+                    "value": "all",
+                    "domain": self.host,
+                    "path": "/",
+                }])
+                page = await context.new_page()
+                await page.goto(url, wait_until="networkidle", timeout=30000)
+                html = await page.content()
+                return html
+            finally:
+                await browser.close()
+
     async def find_working_domain(self) -> str:
         """尝试找到可用的 JavBus 域名"""
         domains = [
@@ -27,22 +51,32 @@ class JavbusCrawler(BaseCrawler):
         for domain in domains:
             try:
                 url = f"https://{domain}/"
+                # 先用 httpx 测试
                 async with self.get_client() as client:
                     resp = await client.get(url, follow_redirects=True)
                     if resp.status_code == 200:
                         html = resp.text
-                        if "driver-verify" in html:
-                            self.log.append(f"[JavBus] {domain} 需要验证，跳过")
-                            continue
                         if "movie-box" in html:
                             self.log.append(f"[JavBus] 找到可用域名: {domain}")
                             return domain
+                        if "driver-verify" in html or "Age Verification" in html:
+                            self.log.append(f"[JavBus] {domain} 需要验证，用 Playwright 测试...")
+                            # 用 Playwright 测试
+                            try:
+                                self.host = domain
+                                self.base_url = f"https://{domain}/"
+                                html = await self.fetch_with_playwright(url)
+                                if "movie-box" in html:
+                                    self.log.append(f"[JavBus] Playwright 绕过成功: {domain}")
+                                    return domain
+                            except Exception:
+                                pass
             except Exception as e:
                 self.log.append(f"[JavBus] 测试 {domain} 失败: {e}")
                 continue
 
-        self.log.append("[JavBus] 未找到可用域名")
-        return self.host
+        self.log.append("[JavBus] 未找到可用域名，使用默认: www.javbus.com")
+        return "www.javbus.com"
 
     async def crawl_list(self, page: int = 1) -> list[dict]:
         """从列表页获取影片信息"""
@@ -101,7 +135,8 @@ class JavbusCrawler(BaseCrawler):
         html = None
         for url in urls:
             try:
-                html = await self.fetch(url)
+                # 始终使用 Playwright（httpx 拿不到磁力数据）
+                html = await self.fetch_with_playwright(url)
                 break
             except Exception:
                 continue
@@ -209,6 +244,33 @@ class JavbusCrawler(BaseCrawler):
             self.log.append(f"[JavBus] 跳过（无标题）: {censored_id}")
             return None
 
+        # 直接从页面提取磁力链接（不依赖 AJAX）
+        magnets = []
+        for row in soup.select("tr"):
+            links = row.select("a[href^='magnet:']")
+            if not links:
+                continue
+            magnet_link = links[0].get("href", "")
+            xt_match = re.search(r'xt=urn:btih:([a-fA-F0-9]+)', magnet_link)
+            if not xt_match:
+                continue
+            name = links[0].text.strip()
+            size_tags = row.select("td")
+            size = size_tags[1].text.strip() if len(size_tags) > 1 else ""
+            date = size_tags[2].text.strip() if len(size_tags) > 2 else ""
+            have_hd = 1 if "高清" in str(row) else 0
+            have_sub = 1 if "字幕" in str(row) else 0
+            magnets.append({
+                "magnet_xt": xt_match.group(1),
+                "gid": gid,
+                "censored_id": censored_id,
+                "magnet_name": name,
+                "magnet_type": size,
+                "magnet_date": date,
+                "have_hd": have_hd,
+                "have_sub": have_sub,
+            })
+
         return {
             "censored_id": censored_id,
             "gid": gid,
@@ -224,6 +286,7 @@ class JavbusCrawler(BaseCrawler):
             "JAV_Idols": ",".join(star_list),
             "sample_dmm": str(sample_count),
             "_star_data": star_data_list,
+            "_magnets_from_page": magnets,
         }
 
     async def crawl_magnet(self, gid: str, censored_id: str = "") -> list[dict]:
@@ -319,8 +382,11 @@ class JavbusCrawler(BaseCrawler):
         self.db.merge(movie)
         self.db.commit()
 
-        # 爬取磁力链接
-        magnets = await self.crawl_magnet(movie_data.get("gid", ""), censored_id)
+        # 使用页面中提取的磁力链接（不依赖 AJAX）
+        magnets = movie_data.pop("_magnets_from_page", [])
+        if not magnets:
+            # 回退到 AJAX 接口
+            magnets = await self.crawl_magnet(movie_data.get("gid", ""), censored_id)
         new_magnets = 0
         for mag_data in magnets:
             existing_mag = self.db.query(JavbusMagnet).filter(
