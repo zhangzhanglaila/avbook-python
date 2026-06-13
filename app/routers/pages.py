@@ -353,8 +353,15 @@ async def favorites_page(
             if codes:
                 movies = db.query(AvmooMovie).filter(AvmooMovie.code_36.in_(codes)).order_by(AvmooMovie.code_10.desc()).all()
     else:
-        # 显示所有有评分的影片
-        movies = db.query(AvmooMovie).filter(AvmooMovie.favorite > 0).order_by(AvmooMovie.favorite.desc()).all()
+        # 显示所有有评分的影片 + 所有在分类中的影片
+        from sqlalchemy import or_
+        cat_codes = [fm.code_36 for fm in db.query(FavoriteMovie.code_36).distinct().all()]
+        if cat_codes:
+            movies = db.query(AvmooMovie).filter(
+                or_(AvmooMovie.favorite > 0, AvmooMovie.code_36.in_(cat_codes))
+            ).order_by(AvmooMovie.favorite.desc()).all()
+        else:
+            movies = db.query(AvmooMovie).filter(AvmooMovie.favorite > 0).order_by(AvmooMovie.favorite.desc()).all()
 
     # 每个分类的影片数
     cat_counts = {}
