@@ -17,6 +17,23 @@ class AvmooCrawler(BaseCrawler):
         self.flaresolverr_url = os.getenv("FLARESOLVERR_URL", "http://flaresolverr:8191")
         self.log = []
 
+    async def fetch_with_playwright(self, url: str) -> str:
+        """使用 Playwright 获取页面内容（SPA 页面）"""
+        from playwright.async_api import async_playwright
+        async with async_playwright() as p:
+            browser = await p.chromium.launch(headless=True)
+            try:
+                context = await browser.new_context(
+                    user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+                    locale="zh-CN",
+                )
+                page = await context.new_page()
+                await page.goto(url, wait_until="networkidle", timeout=60000)
+                html = await page.content()
+                return html
+            finally:
+                await browser.close()
+
     async def _get_via_flaresolverr(self, url: str) -> str | None:
         """通过 FlareSolverr 获取页面内容（绕过 403）"""
         import httpx as _httpx
@@ -50,53 +67,60 @@ class AvmooCrawler(BaseCrawler):
     async def crawl_list(self, page: int = 1) -> list[str]:
         """从列表页获取影片 ID 列表"""
         url = f"{self.base_url}page/{page}"
-        html = await self._get_via_flaresolverr(url)
+        html = await self.fetch_with_playwright(url)
         if not html:
-            self.log.append(f"[ERROR] list page {page}: FlareSolverr failed")
+            self.log.append(f"[ERROR] list page {page}: Playwright failed")
             return []
 
         soup = BeautifulSoup(html, "lxml")
         movie_ids = []
-        for a in soup.select('a[href*="/cn/movie/"]'):
+        # 新格式: /cn/movies/各种ID（数字或字母）
+        for a in soup.select('a[href*="/cn/movies/"]'):
             href = a.get("href", "")
-            match = re.search(r'/cn/movie/([a-f0-9]{16})', href)
+            match = re.search(r'/cn/movies/([a-zA-Z0-9]+)', href)
             if match:
                 movie_ids.append(match.group(1))
         return list(set(movie_ids))
 
     async def crawl_movie(self, movie_id: str) -> dict | None:
         """爬取单部影片完整详情（含关联名称）"""
-        url = f"{self.base_url}movie/{movie_id}"
-        html = await self._get_via_flaresolverr(url)
+        url = f"{self.base_url}movies/{movie_id}"
+        html = await self.fetch_with_playwright(url)
         if not html:
-            self.log.append(f"[ERROR] {url}: FlareSolverr failed")
+            self.log.append(f"[ERROR] {url}: Playwright failed")
             return None
 
         soup = BeautifulSoup(html, "lxml")
 
-        # 标题
-        title_tag = soup.select_one("h3")
+        # 标题（新结构用 h1）
+        title_tag = soup.select_one("h1")
         if not title_tag:
             return None
         title = title_tag.text.strip()
 
-        # 识别码
+        # 识别码（从标题或文本中提取）
         censored_id = ""
-        for span in soup.select("span[style*='CC0000']"):
-            text = span.text.strip()
-            if re.match(r'^[A-Z]+-\d+$', text):
-                censored_id = text
-                break
+        censored_match = re.search(r'([A-Z]+-\d+)', title)
+        if censored_match:
+            censored_id = censored_match.group(1)
+        else:
+            # 从文本中找
+            for span in soup.select("span"):
+                text = span.text.strip()
+                if re.match(r'^[A-Z]+-\d+$', text):
+                    censored_id = text
+                    break
 
         # 封面（只存相对路径）
         cover = ""
-        big_image = soup.select_one(".bigImage img")
-        if big_image:
-            cover = big_image.get("src", "")
-            cover = cover.replace("https://jp.netcdn.space/digital/video/", "")
-            cover = cover.replace("https://pics.dmm.co.jp/digital/video/", "")
+        for img in soup.select("img"):
+            src = img.get("src", "")
+            if "netcdn" in src or "dmm" in src:
+                cover = src.replace("https://jp.netcdn.space/digital/video/", "")
+                cover = cover.replace("https://pics.dmm.co.jp/digital/video/", "")
+                break
 
-        # 详细信息
+        # 详细信息（新结构：detail-card/detail-list）
         release_date = ""
         movie_length = ""
         director_id = ""
@@ -113,65 +137,64 @@ class AvmooCrawler(BaseCrawler):
         star_names = []
         sample_count = 0
 
-        # 解析所有 p 标签
-        for p_tag in soup.select("p"):
-            text = p_tag.text.strip()
+        # 从 detail-card 提取信息
+        detail_card = soup.select_one(".detail-card") or soup.select_one(".detail-list")
+        if detail_card:
+            detail_text = detail_card.get_text()
 
-            if "發行時間:" in text or "发行时间:" in text:
-                release_date = text.split(":")[-1].strip()
-            elif "長度:" in text or "长度:" in text:
-                movie_length = re.sub(r"[^\d]", "", text)
-            elif "導演:" in text or "导演:" in text:
-                a_tag = p_tag.select_one("a[href*='/director/']")
-                if a_tag:
-                    director_name = a_tag.text.strip()
-                    href = a_tag.get("href", "")
-                    match = re.search(r'/director/([a-f0-9]+)', href)
-                    if match:
-                        director_id = match.group(1)
-            elif "製作商:" in text or "制作商:" in text:
-                a_tag = p_tag.select_one("a[href*='/studio/']")
-                if a_tag:
-                    studio_name = a_tag.text.strip()
-                    href = a_tag.get("href", "")
-                    match = re.search(r'/studio/([a-f0-9]+)', href)
-                    if match:
-                        studio_id = match.group(1)
-            elif "發行商:" in text or "发行商:" in text:
-                a_tag = p_tag.select_one("a[href*='/label/']")
-                if a_tag:
-                    label_name = a_tag.text.strip()
-                    href = a_tag.get("href", "")
-                    match = re.search(r'/label/([a-f0-9]+)', href)
-                    if match:
-                        label_id = match.group(1)
-            elif "系列:" in text:
-                a_tag = p_tag.select_one("a[href*='/series/']")
-                if a_tag:
-                    series_name = a_tag.text.strip()
-                    href = a_tag.get("href", "")
-                    match = re.search(r'/series/([a-f0-9]+)', href)
-                    if match:
-                        series_id = match.group(1)
-        # 类别（span.genre 内的链接，与"类别:"标签不在同一个 p 标签）
-        for genre_span in soup.select("span.genre a[href*='/genre/']"):
-            gname = genre_span.text.strip()
-            href = genre_span.get("href", "")
-            match = re.search(r'/genre/([a-f0-9]+)', href)
+            # 发行时间
+            match = re.search(r'发行时间[:：]\s*(\d{4}-\d{2}-\d{2})', detail_text)
             if match:
+                release_date = match.group(1)
+
+            # 长度
+            match = re.search(r'长度[:：]\s*(\d+)', detail_text)
+            if match:
+                movie_length = match.group(1)
+
+            # 导演
+            match = re.search(r'导演[:：]\s*(.+?)(?=制作商|发行商|系列|类别|演员|$)', detail_text)
+            if match:
+                val = match.group(1).strip()
+                if val and val != '-':
+                    director_name = val
+
+            # 制作商
+            match = re.search(r'制作商[:：]\s*(.+?)(?=发行商|系列|类别|演员|$)', detail_text)
+            if match:
+                val = match.group(1).strip()
+                if val and val != '----':
+                    studio_name = val
+
+            # 发行商
+            match = re.search(r'发行商[:：]\s*(.+?)(?=系列|类别|演员|$)', detail_text)
+            if match:
+                val = match.group(1).strip()
+                if val and val != '----':
+                    label_name = val
+
+            # 系列
+            match = re.search(r'系列[:：]\s*(.+?)(?=类别|演员|$)', detail_text)
+            if match:
+                val = match.group(1).strip()
+                if val and val != '-':
+                    series_name = val
+
+        # 类别（从链接提取，新格式 /cn/genres/数字ID）
+        for a_tag in soup.select("a[href*='/genres/']"):
+            gname = a_tag.text.strip()
+            href = a_tag.get("href", "")
+            match = re.search(r'/genres/(\d+)', href)
+            if match and gname:
                 genre_ids.append(match.group(1))
                 genre_names.append(gname)
 
-        # 演员（a.avatar-box 就是链接本身）
-        for a_tag in soup.select("a.avatar-box[href*='/star/']"):
-            sname = a_tag.select_one("span")
-            if sname:
-                sname = sname.text.strip()
-            else:
-                sname = a_tag.text.strip()
+        # 演员（从链接提取，新格式 /cn/actresses/数字ID）
+        for a_tag in soup.select("a[href*='/actresses/']"):
+            sname = a_tag.text.strip()
             href = a_tag.get("href", "")
-            match = re.search(r'/star/([a-f0-9]+)', href)
-            if match:
+            match = re.search(r'/actresses/(\d+)', href)
+            if match and sname:
                 star_ids.append(match.group(1))
                 star_names.append(sname)
 
