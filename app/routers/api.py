@@ -1,8 +1,8 @@
 import asyncio
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Form
 from sqlalchemy.orm import Session
 from app.database import get_db
-from app.models import AvmooMovie, JavbusMovie, JavbusMagnet
+from app.models import AvmooMovie, JavbusMovie, JavbusMagnet, FavoriteCategory, FavoriteMovie
 
 router = APIRouter(prefix="/api")
 
@@ -99,3 +99,63 @@ async def run_crawler(
         return {"ok": False, "msg": str(e)}
     finally:
         crawler.close()
+
+
+@router.post("/favorite/reset")
+async def reset_favorites(db: Session = Depends(get_db)):
+    count = db.query(AvmooMovie).filter(AvmooMovie.favorite > 0).count()
+    db.query(AvmooMovie).update({AvmooMovie.favorite: 0})
+    db.commit()
+    return {"code": 1, "msg": f"已重置 {count} 部影片的收藏评分"}
+
+
+@router.get("/favorite/categories")
+async def get_categories(db: Session = Depends(get_db)):
+    cats = db.query(FavoriteCategory).order_by(FavoriteCategory.sort_order, FavoriteCategory.id).all()
+    result = []
+    for cat in cats:
+        count = db.query(FavoriteMovie).filter(FavoriteMovie.category_id == cat.id).count()
+        result.append({"id": cat.id, "name": cat.name, "sort_order": cat.sort_order, "count": count})
+    return result
+
+
+@router.post("/favorite/category")
+async def create_category(name: str = Form(...), db: Session = Depends(get_db)):
+    cat = FavoriteCategory(name=name)
+    db.add(cat)
+    db.commit()
+    db.refresh(cat)
+    return {"code": 1, "msg": f"已创建分类「{name}」", "id": cat.id}
+
+
+@router.post("/favorite/category/delete")
+async def delete_category(id: int = Form(...), db: Session = Depends(get_db)):
+    cat = db.query(FavoriteCategory).filter(FavoriteCategory.id == id).first()
+    if not cat:
+        return {"code": 0, "msg": "分类不存在"}
+    db.query(FavoriteMovie).filter(FavoriteMovie.category_id == id).delete()
+    db.delete(cat)
+    db.commit()
+    return {"code": 1, "msg": f"已删除分类「{cat.name}」"}
+
+
+@router.post("/favorite/add")
+async def add_to_category(category_id: int = Form(...), code_36: str = Form(...), db: Session = Depends(get_db)):
+    exists = db.query(FavoriteMovie).filter(
+        FavoriteMovie.category_id == category_id, FavoriteMovie.code_36 == code_36
+    ).first()
+    if exists:
+        return {"code": 0, "msg": "已在该分类中"}
+    fm = FavoriteMovie(category_id=category_id, code_36=code_36)
+    db.add(fm)
+    db.commit()
+    return {"code": 1, "msg": "已加入收藏夹"}
+
+
+@router.post("/favorite/remove")
+async def remove_from_category(category_id: int = Form(...), code_36: str = Form(...), db: Session = Depends(get_db)):
+    db.query(FavoriteMovie).filter(
+        FavoriteMovie.category_id == category_id, FavoriteMovie.code_36 == code_36
+    ).delete()
+    db.commit()
+    return {"code": 1, "msg": "已移出收藏夹"}

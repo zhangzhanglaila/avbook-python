@@ -163,6 +163,21 @@ class JavlibGenre(Base):
     genre_dsce = Column(String(100))
 
 
+class FavoriteCategory(Base):
+    __tablename__ = "avbook_favorite_category"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    name = Column(String(50), nullable=False)
+    sort_order = Column(Integer, default=0)
+
+
+class FavoriteMovie(Base):
+    __tablename__ = "avbook_favorite_movie"
+
+    category_id = Column(Integer, primary_key=True)
+    code_36 = Column(String(20), primary_key=True)
+
+
 class Crawler404(Base):
     __tablename__ = "avbook_crawler_404"
     intable_name = Column(String(50), primary_key=True)

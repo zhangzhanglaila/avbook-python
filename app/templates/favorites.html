@@ -1,0 +1,135 @@
+{% extends "layout.html" %}
+{% block title %}收藏夹{% endblock %}
+
+{% block content %}
+<link rel="stylesheet" type="text/css" href="/static/avbook/main.css">
+<script src="/static/avbook/jquery.masonry.min.js"></script>
+
+<div class="container" style="padding-top: 10px;">
+    <h3 style="margin-bottom: 15px;">
+        收藏夹
+        {% if current_cat %}
+            <small>· {{ current_cat.name }}</small>
+        {% else %}
+            <small>· 全部收藏</small>
+        {% endif %}
+    </h3>
+
+    <!-- 分类列表 -->
+    <div style="margin-bottom: 15px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+        <a href="/favorites" class="btn btn-sm {% if not cat_id %}btn-primary{% else %}btn-default{% endif %}">
+            全部收藏 <span class="badge">{{ movies|length }}</span>
+        </a>
+        {% for cat in categories %}
+        <a href="/favorites?cat={{ cat.id }}" class="btn btn-sm {% if cat_id == cat.id %}btn-primary{% else %}btn-default{% endif %}">
+            {{ cat.name }} <span class="badge">{{ cat_counts[cat.id] }}</span>
+        </a>
+        {% endfor %}
+        <button class="btn btn-sm btn-success" onclick="showCreateForm()">+ 新建分类</button>
+        <button class="btn btn-sm btn-danger" onclick="resetFavorites()">重置收藏</button>
+    </div>
+
+    <!-- 创建分类表单 -->
+    <div id="create-form" style="display:none; margin-bottom: 15px; padding: 10px; background: #f5f5f5; border-radius: 5px;">
+        <div class="input-group" style="max-width: 300px;">
+            <input type="text" id="new-cat-name" class="form-control" placeholder="分类名称">
+            <span class="input-group-btn">
+                <button class="btn btn-primary" onclick="createCategory()">创建</button>
+                <button class="btn btn-default" onclick="hideCreateForm()">取消</button>
+            </span>
+        </div>
+    </div>
+
+    {% if cat_id and current_cat %}
+    <div style="margin-bottom: 10px;">
+        <button class="btn btn-xs btn-danger" onclick="deleteCategory({{ cat_id }}, '{{ current_cat.name }}')">删除此分类</button>
+    </div>
+    {% endif %}
+
+    <!-- 影片列表 -->
+    {% if movies %}
+    <div class="row">
+        <div id="waterfall" class="masonry" style="position: relative;">
+            {% for movie in movies %}
+            <div class="item masonry-brick">
+                <a class="movie-box" target="_blank" href="/movie?censored_id={{ movie.censored_id }}">
+                    <div class="photo-frame">
+                        <img class="blur0" loading="lazy"
+                             src="https://pics.dmm.co.jp/digital/video/{{ movie.movie_pic_cover }}"
+                             title="{{ movie.movie_title }}"
+                             onerror="this.onerror=null;this.src='/static/avbook/nowprinting.gif';">
+                    </div>
+                    <div class="photo-info">
+                        <span class="movie-title-text" title="{{ movie.movie_title }}">{{ movie.movie_title }}</span>
+                        <date>{{ movie.censored_id }}</date>
+                        {% if movie.favorite > 0 %}
+                        <date>❤ {{ movie.favorite }}</date>
+                        {% endif %}
+                    </div>
+                </a>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+
+    <script>
+        $(function() {
+            $('#waterfall').masonry({
+                itemSelector: ".item",
+                isAnimated: false,
+                isFitWidth: true
+            });
+        });
+    </script>
+    {% else %}
+    <div class="text-center" style="padding: 50px; color: #999;">
+        {% if cat_id %}
+            该分类下暂无影片
+        {% else %}
+            暂无收藏影片，在影片详情页添加收藏吧
+        {% endif %}
+    </div>
+    {% endif %}
+</div>
+
+<script>
+function showCreateForm() {
+    $('#create-form').show();
+    $('#new-cat-name').focus();
+}
+function hideCreateForm() {
+    $('#create-form').hide();
+    $('#new-cat-name').val('');
+}
+function createCategory() {
+    var name = $('#new-cat-name').val().trim();
+    if (!name) return alert('请输入分类名称');
+    var fd = new FormData();
+    fd.append('name', name);
+    fetch('/api/favorite/category', {method:'POST', body:fd})
+        .then(r=>r.json()).then(d=>{
+            if(d.code) location.reload();
+            else alert(d.msg);
+        });
+}
+function deleteCategory(id, name) {
+    if(!confirm('确定删除分类「'+name+'」？分类下的影片也会被移出。')) return;
+    var fd = new FormData();
+    fd.append('id', id);
+    fetch('/api/favorite/category/delete', {method:'POST', body:fd})
+        .then(r=>r.json()).then(d=>{
+            if(d.code) window.location.href='/favorites';
+            else alert(d.msg);
+        });
+}
+function resetFavorites() {
+    if(!confirm('确定重置所有收藏评分？此操作不可撤销。')) return;
+    if(!confirm('再次确认：将清空所有影片的收藏评分，确定继续？')) return;
+    fetch('/api/favorite/reset', {method:'POST'})
+        .then(r=>r.json()).then(d=>{
+            alert(d.msg);
+            location.reload();
+        });
+}
+</script>
+{% endblock %}

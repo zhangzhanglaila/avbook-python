@@ -129,6 +129,13 @@
             <p>
                 <input type="text" class="kv-fa-heart rating-loading" value="{{ movie.favorite }}" data-size="xs" title="评分">
             </p>
+
+            <p><span class="header">收藏夹:</span>
+                <select id="fav-cat-select" style="padding:2px 5px;border:1px solid #ccc;border-radius:3px;">
+                    <option value="">选择分类...</option>
+                </select>
+                <a class="btn btn-mini-new btn-default" onclick="addToCategory()">加入</a>
+            </p>
         </div>
     </div>
 
@@ -315,7 +322,27 @@
             image: { verticalFit: true },
             zoom: { enabled: true, duration: 300 }
         });
+
+        // 加载收藏夹分类列表
+        $.get('/api/favorite/categories', function(data) {
+            var sel = $('#fav-cat-select');
+            data.forEach(function(cat) {
+                sel.append('<option value="'+cat.id+'">'+cat.name+' ('+cat.count+')</option>');
+            });
+        });
     });
+
+    function addToCategory() {
+        var catId = $('#fav-cat-select').val();
+        if (!catId) return alert('请先选择分类');
+        var fd = new FormData();
+        fd.append('category_id', catId);
+        fd.append('code_36', code_36);
+        fetch('/api/favorite/add', {method:'POST', body:fd})
+            .then(r=>r.json()).then(d=>{
+                alert(d.msg);
+            });
+    }
 </script>
 
 {% endblock %}

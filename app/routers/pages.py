@@ -4,7 +4,7 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 from sqlalchemy import func
 from app.database import get_db
-from app.models import AvmooMovie, AvmooStar, AvmooGenre, AvmooDirector, AvmooStudio, AvmooLabel, AvmooSeries, JavbusMovie, JavbusMagnet, JavlibMovie
+from app.models import AvmooMovie, AvmooStar, AvmooGenre, AvmooDirector, AvmooStudio, AvmooLabel, AvmooSeries, JavbusMovie, JavbusMagnet, JavlibMovie, FavoriteCategory, FavoriteMovie
 
 router = APIRouter()
 templates = Jinja2Templates(directory="app/templates")
@@ -332,4 +332,40 @@ async def crawler_page(
     return templates.TemplateResponse("crawler.html", {
         "request": request,
         "stats": stats,
+    })
+
+
+@router.get("/favorites", response_class=HTMLResponse)
+async def favorites_page(
+    request: Request,
+    db: Session = Depends(get_db),
+    cat_id: int = Query(0, alias="cat"),
+):
+    categories = db.query(FavoriteCategory).order_by(FavoriteCategory.sort_order, FavoriteCategory.id).all()
+
+    movies = []
+    current_cat = None
+    if cat_id:
+        current_cat = db.query(FavoriteCategory).filter(FavoriteCategory.id == cat_id).first()
+        if current_cat:
+            fm_list = db.query(FavoriteMovie).filter(FavoriteMovie.category_id == cat_id).all()
+            codes = [fm.code_36 for fm in fm_list]
+            if codes:
+                movies = db.query(AvmooMovie).filter(AvmooMovie.code_36.in_(codes)).order_by(AvmooMovie.code_10.desc()).all()
+    else:
+        # 显示所有有评分的影片
+        movies = db.query(AvmooMovie).filter(AvmooMovie.favorite > 0).order_by(AvmooMovie.favorite.desc()).all()
+
+    # 每个分类的影片数
+    cat_counts = {}
+    for cat in categories:
+        cat_counts[cat.id] = db.query(FavoriteMovie).filter(FavoriteMovie.category_id == cat.id).count()
+
+    return templates.TemplateResponse("favorites.html", {
+        "request": request,
+        "categories": categories,
+        "cat_counts": cat_counts,
+        "movies": movies,
+        "current_cat": current_cat,
+        "cat_id": cat_id,
     })
