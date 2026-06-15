@@ -47,7 +47,7 @@ avbook-python/
 │   ├── models.py              # 数据库模型（SQLAlchemy ORM）
 │   ├── database.py            # 数据库连接配置
 │   └── main.py                # FastAPI 应用入口
-├── avbook.sql                 # 数据库备份（建表+数据，29MB）
+├── avbook.sql                 # 数据库备份（建表+数据，22MB）
 ├── docker-compose.yml         # Docker 编排（app + mysql + flaresolverr）
 ├── Dockerfile                 # 应用镜像构建
 ├── requirements.txt           # Python 依赖
@@ -70,7 +70,7 @@ avbook-python/
 | 优势 | 说明 |
 |---|---|
 | 🚀 原生异步 | httpx async/await，爬取效率更高 |
-| 📦 代码精简 | 约 2000 行 vs 原版 37000 行 |
+| 📦 代码精简 | 约 3300 行 vs 原版 37000 行 |
 | 💻 跨平台 | Windows / Linux / macOS 直接运行 |
 | 🐍 无需 PHP | 不需要 Laragon、Nginx、PHP 环境 |
 | 🖥️ Web 管理 | 页面点击按钮即可爬取，不用输命令 |
@@ -88,7 +88,7 @@ avbook-python/
 | 前端模板 | Blade | Jinja2 |
 | 部署方式 | Laragon 一键包 (Windows) | Docker / pip install (全平台) |
 | 爬虫管理 | 命令行 | 命令行 + Web 页面按钮 |
-| 代码量 | 约 37000 行 | 约 2000 行 |
+| 代码量 | 约 37000 行 | 约 3300 行 |
 | 网站适配 | 2019 年网站结构 | 2026 年网站结构 |
 
 ## 快速开始
@@ -124,7 +124,7 @@ cp .env.example .env
 docker-compose up -d
 ```
 
-> 💡 `avbook.sql` 包含全部数据（11,000+ 影片、2,300+ 女优、84,000+ 磁力链接），首次启动自动导入。
+> 💡 `avbook.sql` 包含示例数据，首次启动自动导入。如需更多数据，参见下方「爬取新数据的完整流程」。
 
 访问 http://localhost:8000
 
@@ -262,7 +262,7 @@ docker exec avbook-python-app-1 python -m app.crawlers.cli cleanup
 
 ### 爬取新数据的完整流程
 
-`avbook.sql` 已包含 11,000+ 影片。如果想爬取更多数据：
+`avbook.sql` 包含示例数据。如果想爬取更多数据：
 
 ```bash
 # 第1步：爬取 AVMOO 最新影片
