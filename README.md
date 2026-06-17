@@ -1,111 +1,31 @@
 # AVBook Python
 
-🚀 基于 [AVBook](https://github.com/guyueyingmu/avbook) 的 Python 重构版本
+> 三源聚合的影片信息管理工具 — AVMOO + JavBus + JAVLibrary，一条命令部署，Web 界面管理
 
-## ⚠️ 重要说明
+原版 [AVBook](https://github.com/guyueyingmu/avbook) 是 2019 年的 PHP 项目（Laravel 5.8），这些年过去，三个目标网站都发生了大变化：AVMOO 域名换了、影片 ID 格式变了，JavBus 接口改了，JAVLibrary 部分域名失效。原版爬虫已无法使用，本项目用 Python 完全重写了爬虫逻辑，同时把部署方式从 Laragon（仅 Windows）改成了 Docker（全平台），代码从 37000 行精简到 3300 行。
 
-**原项目是 2019 年的老项目**，当时使用 PHP 7.2 + Laravel 5.8 开发。时隔多年，目标网站已经发生重大变化：
+## 核心亮点
 
-- **AVMOO**：域名从 `avmoo.asia` 变为 `avmoo.shop`，影片 ID 格式从数字变为 16 位十六进制
-- **JavBus**：域名频繁更换，AJAX 接口可能已变更
-- **JAVLibrary**：部分域名已失效
-
-原项目的爬虫代码已无法直接使用，本项目**重写了爬虫逻辑**以适配当前网站。
-
-## 功能介绍
-
-- 🎬 **多源数据爬取**：支持从 AVMOO、JavBus、JAVLibrary 三个网站抓取数据
-- 🔍 **搜索筛选**：按番号、标题搜索，支持高清/字幕/收藏/已拥有等多维筛选
-- 🧲 **磁力链接聚合**：自动从 JavBus 抓取磁力链接，支持高清/字幕标记
-- ⭐ **评分数据**：集成 JAVLibrary 用户评分、收藏/观看/拥有人数
-- 👩 **女优浏览**：女优列表，按作品数量排序
-- 🏷️ **类型分类**：按类型标签浏览影片
-- 📊 **爬虫管理**：Web 页面一键爬取，实时查看进度
-- 🔄 **增量更新**：支持增量爬取，避免重复抓取
-
-## 项目结构
-
-```
-avbook-python/
-├── app/
-│   ├── crawlers/              # 爬虫模块
-│   │   ├── base.py            # 爬虫基类（HTTP客户端、代理、重试）
-│   │   ├── avmoo.py           # AVMOO 影片爬虫（含导演/类别/演员详情）
-│   │   ├── avmoo_genre.py     # AVMOO 类型标签爬虫
-│   │   ├── javbus.py          # JavBus 影片+磁力爬虫
-│   │   ├── javbus_star.py     # JavBus 女优爬虫
-│   │   ├── javlib.py          # JAVLibrary 评分爬虫
-│   │   ├── javlib_genre.py    # JAVLibrary 类型爬虫
-│   │   ├── star_movies.py     # 指定女优全部作品爬虫
-│   │   ├── cleanup.py         # 不完整数据清理工具
-│   │   └── cli.py             # 命令行入口
-│   ├── routers/
-│   │   ├── api.py             # API 接口（磁力链接、状态修改）
-│   │   ├── pages.py           # 页面路由（影片列表、详情、女优）
-│   │   └── qbt.py             # qBittorrent 下载接口
-│   ├── templates/             # Jinja2 HTML 模板
-│   ├── models.py              # 数据库模型（SQLAlchemy ORM）
-│   ├── database.py            # 数据库连接配置
-│   └── main.py                # FastAPI 应用入口
-├── avbook.sql                 # 数据库备份（建表+数据，22MB）
-├── docker-compose.yml         # Docker 编排（app + mysql + flaresolverr）
-├── Dockerfile                 # 应用镜像构建
-├── requirements.txt           # Python 依赖
-├── .env.example               # 环境变量模板
-└── README.md
-```
-
-### 核心爬虫说明
-
-| 爬虫 | 数据来源 | 爬取内容 | 输出表 |
-|------|----------|----------|--------|
-| `avmoo` | AVMOO | 影片详情、导演、片商、类别、演员详情 | avbook_avmoo_* |
-| `javbus` | JavBus | 影片详情、磁力链接 | avbook_javbus_* |
-| `javbus_avmoo` | JavBus | 根据 AVMOO 番号补磁力 | avbook_javbus_magnet |
-| `javlib` | JAVLibrary | 评分、社区统计 | avbook_javlib_movie |
-| `star_movies` | AVMOO | 指定女优的全部作品 | avbook_avmoo_movie |
-
-## 为什么用 Python 重写？
-
-| 优势 | 说明 |
-|---|---|
-| 🚀 原生异步 | httpx async/await，爬取效率更高 |
-| 📦 代码精简 | 约 3300 行 vs 原版 37000 行 |
-| 💻 跨平台 | Windows / Linux / macOS 直接运行 |
-| 🐍 无需 PHP | 不需要 Laragon、Nginx、PHP 环境 |
-| 🖥️ Web 管理 | 页面点击按钮即可爬取，不用输命令 |
-| 📖 API 文档 | FastAPI 自带 /docs，方便二次开发 |
-
-## 与原版 (PHP) 的区别
-
-| 对比项 | PHP 版 (原版 2019) | Python 版 (本项目) |
-|---|---|---|
-| 语言 | PHP 7.2 | Python 3.10+ |
-| 后端框架 | Laravel 5.8 | FastAPI |
-| 数据库 ORM | Eloquent | SQLAlchemy |
-| 爬虫库 | GuzzleHttp + QueryList | httpx + BeautifulSoup |
-| 异步支持 | 不支持 | 原生 async/await |
-| 前端模板 | Blade | Jinja2 |
-| 部署方式 | Laragon 一键包 (Windows) | Docker / pip install (全平台) |
-| 爬虫管理 | 命令行 | 命令行 + Web 页面按钮 |
-| 代码量 | 约 37000 行 | 约 3300 行 |
-| 网站适配 | 2019 年网站结构 | 2026 年网站结构 |
+- 🐳 **一条命令启动** — `docker-compose up -d`，30 秒可用，无需 PHP/Nginx/Laragon
+- 🖥️ **Web 管理界面** — 浏览器点击按钮即可爬取，不用输命令
+- 🔗 **三源数据聚合** — AVMOO 影片详情 + JavBus 磁力链接 + JAVLibrary 评分，自动关联
+- 🧲 **磁力链接聚合** — 自动匹配高清/字幕标记，支持一键推送到 qBittorrent
+- ⚡ **原生异步爬虫** — httpx async/await，代码仅 3300 行（原版 37000 行）
+- 💻 **全平台部署** — Windows / Linux / macOS，Docker 或 pip 均可
 
 ## 快速开始
 
 ### 方式一：下载 Release（推荐，开箱即用）
 
 1. 从 [Releases](https://github.com/zhangzhanglaila/avbook-python/releases) 下载 `avbook-python.zip`
-2. 解压到任意目录
-3. 确保已安装 [Docker Desktop](https://www.docker.com/products/docker-desktop/) 并启动
-4. 打开 CMD / PowerShell / 终端：
+2. 解压，确保 [Docker Desktop](https://www.docker.com/products/docker-desktop/) 已启动
+3. 执行：
 
 ```bash
-cd avbook-python
 docker-compose up -d
 ```
 
-> 💡 Release 包含完整数据库（`mysql_data/`），**无需导入 SQL，启动即可用**。首次约 30 秒。
+> Release 包含完整数据库（`mysql_data/`），**无需导入 SQL，启动即可用**。首次约 30 秒。
 
 访问 http://localhost:8000
 
@@ -116,15 +36,11 @@ docker-compose up -d
 ```bash
 git clone https://github.com/zhangzhanglaila/avbook-python.git
 cd avbook-python
-
-# 创建配置文件（密码已预设为 avbook123，无需修改）
 cp .env.example .env
-
-# 启动（首次会自动导入 avbook.sql，约1-2分钟）
 docker-compose up -d
 ```
 
-> 💡 `avbook.sql` 包含示例数据，首次启动自动导入。如需更多数据，参见下方「爬取新数据的完整流程」。
+> 首次启动自动导入 `avbook.sql`（约 1-2 分钟）。如需更多数据，参见下方「爬取新数据」。
 
 访问 http://localhost:8000
 
@@ -132,26 +48,20 @@ docker-compose up -d
 
 ### 两种方式的区别
 
-| | Release（方式一） | Git Clone（方式二） |
+| | Release | Git Clone |
 |---|---|---|
 | 下载大小 | ~160MB | ~30MB |
 | 首次启动 | 立即可用（~30秒） | 需等导入（~1-2分钟） |
-| 包含数据 | mysql_data/（已导入） | avbook.sql（需导入） |
 | 适合人群 | 普通用户 | 开发者 |
 
----
-
-### 日常启动（已部署过，数据库已有数据）
-
-1. 打开 Docker Desktop，等状态栏显示 Docker is running
-2. 打开 CMD 或 PowerShell：
+### 日常启动
 
 ```bash
 cd avbook-python
 docker-compose up -d
 ```
 
-> ⚠️ 数据库数据保存在 `mysql_data/` 目录中，只要不删除这个目录，数据就不会丢失。不需要重新导入 `avbook.sql`。
+> 数据保存在 `mysql_data/` 目录，只要不删除就不会丢失。
 
 #### 常用命令
 
@@ -161,39 +71,17 @@ docker-compose up -d
 | 停止 | `docker-compose down` |
 | 查看日志 | `docker-compose logs -f` |
 | 重启 | `docker-compose restart` |
-| 爬虫 | `docker exec avbook-python-app-1 python -m app.crawlers.cli avmoo --max 10` |
 
-#### 导入 Laragon 数据
+## 功能介绍
 
-如果已有 Laragon 版本，可以导入数据：
-
-```bash
-# 从 Laragon 导出
-"D:\laragon\bin\mysql\mysql-5.7.24-winx64\bin\mysqldump.exe" -u root avbook > laragon_data.sql
-
-# 导入 Docker
-docker exec -i avbook-python-mysql-1 mysql -u root -pavbook123 avbook < laragon_data.sql
-```
-
-### 方式二：手动部署
-
-```bash
-# 安装依赖
-pip install -r requirements.txt
-
-# 配置
-cp .env.example .env
-# 编辑 .env 填入数据库信息
-
-# 建库建表
-mysql -u root -e "CREATE DATABASE avbook DEFAULT CHARACTER SET utf8mb4;"
-python init_db.py
-
-# 启动
-python run.py
-```
-
-访问 http://localhost:8000
+- 🎬 **多源数据爬取** — AVMOO、JavBus、JAVLibrary 三站数据自动聚合
+- 🔍 **搜索筛选** — 按番号、标题搜索，支持高清/字幕/收藏/已拥有等多维筛选
+- 🧲 **磁力链接** — 自动从 JavBus 抓取，支持高清/字幕标记，可推送到 qBittorrent
+- ⭐ **评分数据** — 集成 JAVLibrary 用户评分、收藏/观看/拥有人数
+- 👩 **女优浏览** — 女优列表，按作品数量排序，支持爬取指定女优全部作品
+- 🏷️ **类型分类** — 按类型标签浏览影片
+- 📊 **爬虫管理** — Web 页面一键爬取，实时查看进度
+- 🔄 **增量更新** — 支持增量爬取，避免重复抓取
 
 ## 爬虫使用
 
@@ -297,6 +185,19 @@ docker exec avbook-python-mysql-1 bash -c "mysqldump -uroot -pavbook123 --defaul
 - ⚠️ `avmoo` 只能爬首页列表中的影片，不是全站
 - ⚠️ `javbus` 从 JavBus 首页爬，不与 AVMOO 关联
 
+## 当前爬虫状态
+
+| 爬虫 | 状态 | 说明 |
+|---|---|---|
+| AVMOO 影片 | ✅ 正常 | 域名 avmoo.shop，可爬取影片信息、导演、片商等 |
+| AVMOO 女优 | ✅ 正常 | 从女优列表页爬取详情（姓名、生日、身高等） |
+| AVMOO 详情 | ✅ 正常 | 爬取导演/片商/发行商/系列名称（部分页面无名称） |
+| AVMOO 类型 | ✅ 正常 | 爬取所有类型标签 |
+| JavBus | ✅ 正常 | 域名 www.javbus.com，可爬取影片和磁力链接 |
+| JavBus 女优 | ❌ 不支持 | JavBus 女优页面有年龄验证，原项目也没有此功能 |
+| JAVLibrary | ✅ 正常 | 通过 FlareSolverr 绕过 Cloudflare，可爬取影片和评分 |
+| JAVLibrary 类型 | ✅ 正常 | 爬取所有类型标签 |
+
 ## 常见问题
 
 ### Q: 执行 `docker-compose up -d` 报错 `env file .env not found`
@@ -338,29 +239,66 @@ copy .env.example .env
 
 3. 点击 **Apply & restart**，等 Docker 重启后重新执行 `docker-compose up -d`
 
-## 当前爬虫状态
+### Q: 如何从原版 Laragon 导入数据？
 
-| 爬虫 | 状态 | 说明 |
+```bash
+# 从 Laragon 导出
+"D:\laragon\bin\mysql\mysql-5.7.24-winx64\bin\mysqldump.exe" -u root avbook > laragon_data.sql
+
+# 导入 Docker
+docker exec -i avbook-python-mysql-1 mysql -u root -pavbook123 avbook < laragon_data.sql
+```
+
+## 项目结构（开发者）
+
+```
+avbook-python/
+├── app/
+│   ├── crawlers/              # 爬虫模块
+│   │   ├── base.py            # 爬虫基类（HTTP客户端、代理、重试）
+│   │   ├── avmoo.py           # AVMOO 影片爬虫（含导演/类别/演员详情）
+│   │   ├── avmoo_genre.py     # AVMOO 类型标签爬虫
+│   │   ├── javbus.py          # JavBus 影片+磁力爬虫
+│   │   ├── javbus_star.py     # JavBus 女优爬虫
+│   │   ├── javlib.py          # JAVLibrary 评分爬虫
+│   │   ├── javlib_genre.py    # JAVLibrary 类型爬虫
+│   │   ├── star_movies.py     # 指定女优全部作品爬虫
+│   │   ├── cleanup.py         # 不完整数据清理工具
+│   │   └── cli.py             # 命令行入口
+│   ├── routers/
+│   │   ├── api.py             # API 接口（磁力链接、状态修改）
+│   │   ├── pages.py           # 页面路由（影片列表、详情、女优）
+│   │   └── qbt.py             # qBittorrent 下载接口
+│   ├── templates/             # Jinja2 HTML 模板
+│   ├── models.py              # 数据库模型（SQLAlchemy ORM）
+│   ├── database.py            # 数据库连接配置
+│   └── main.py                # FastAPI 应用入口
+├── avbook.sql                 # 数据库备份（建表+数据）
+├── docker-compose.yml         # Docker 编排（app + mysql + flaresolverr）
+├── Dockerfile                 # 应用镜像构建
+├── requirements.txt           # Python 依赖
+├── .env.example               # 环境变量模板
+└── README.md
+```
+
+### 技术栈
+
+| | 本项目 | 原版 (2019) |
 |---|---|---|
-| AVMOO 影片 | ✅ 正常 | 域名 avmoo.shop，可爬取影片信息、导演、片商等 |
-| AVMOO 女优 | ✅ 正常 | 从女优列表页爬取详情（姓名、生日、身高等） |
-| AVMOO 详情 | ✅ 正常 | 爬取导演/片商/发行商/系列名称（部分页面无名称） |
-| AVMOO 类型 | ✅ 正常 | 爬取所有类型标签 |
-| JavBus | ✅ 正常 | 域名 www.javbus.com，可爬取影片和磁力链接 |
-| JavBus 女优 | ❌ 不支持 | JavBus 女优页面有年龄验证，原项目也没有此功能 |
-| JAVLibrary | ✅ 正常 | 通过 FlareSolverr 绕过 Cloudflare，可爬取影片和评分 |
-| JAVLibrary 类型 | ✅ 正常 | 爬取所有类型标签 |
+| 语言 | Python 3.10+ | PHP 7.2 |
+| 后端 | FastAPI + SQLAlchemy | Laravel 5.8 |
+| 爬虫 | httpx + BeautifulSoup（异步） | GuzzleHttp + QueryList |
+| 部署 | Docker（全平台） | Laragon（仅 Windows） |
+| 代码量 | 约 3300 行 | 约 37000 行 |
 
 ## 注意事项
 
 - 爬虫需要开启全局 VPN
 - avmoo 有反爬机制，建议使用代理
 - 建议先爬 avmoo，再爬 javbus（javbus 会关联 avmoo 数据）
-- 原项目是 2019 年的老项目，网站结构已发生重大变化，爬虫逻辑已重写
 
 ## 原项目
 
 - 作者：[guyueyingmu](https://github.com/guyueyingmu)
 - 地址：https://github.com/guyueyingmu/avbook
 - 协议：MIT License
-- 原项目时间：2019 年
