@@ -65,6 +65,18 @@ async def movie_list(
     elif solo == "2":
         query = query.filter(AvmooMovie.JAV_Idols.like('%][%'))
 
+    # 按罩杯筛选
+    cup = request.query_params.get("cup", "")
+    if cup:
+        cup_stars = db.query(AvmooStar.code_36).filter(AvmooStar.star_cupsize == cup).all()
+        cup_star_ids = [s[0] for s in cup_stars if s[0]]
+        if cup_star_ids:
+            from sqlalchemy import or_
+            cup_conditions = [AvmooMovie.JAV_Idols.like(f"%{sid}%") for sid in cup_star_ids]
+            query = query.filter(or_(*cup_conditions))
+        else:
+            query = query.filter(AvmooMovie.code_36 == "none")
+
     # 有磁力筛选
     if magnet:
         from app.models import JavbusMagnet
@@ -115,6 +127,7 @@ async def movie_list(
         "gc": gc,
         "magnet": magnet,
         "solo": solo,
+        "cup": cup,
         "stars": [],
         "fav_categories": fav_categories,
         "fav_cat": fav_cat,
