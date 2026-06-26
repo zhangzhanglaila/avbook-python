@@ -130,12 +130,18 @@
                 <input type="text" class="kv-fa-heart rating-loading" value="{{ movie.favorite }}" data-size="xs" title="评分">
             </p>
 
-            <p><span class="header">收藏夹:</span>
-                <select id="fav-cat-select" style="padding:2px 5px;border:1px solid #ccc;border-radius:3px;">
+            <p><span class="header">收藏夹:</span></p>
+            <div id="fav-current" style="margin-bottom:6px;"></div>
+            <div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;margin-bottom:6px;">
+                <select id="fav-cat-select" style="padding:2px 5px;border:1px solid #ccc;border-radius:3px;font-size:12px;">
                     <option value="">选择分类...</option>
                 </select>
                 <a class="btn btn-mini-new btn-default" onclick="addToCategory()">加入</a>
-            </p>
+            </div>
+            <div style="display:flex;gap:4px;align-items:center;">
+                <input type="text" id="fav-new-cat" placeholder="新分类名" style="width:100px;padding:2px 5px;border:1px solid #ccc;border-radius:3px;font-size:12px;">
+                <a class="btn btn-mini-new btn-success" onclick="createAndAdd()" style="font-size:12px;">新建并加入</a>
+            </div>
         </div>
     </div>
 
@@ -324,13 +330,39 @@
         });
 
         // 加载收藏夹分类列表
+        loadFavCategories();
+        // 加载当前影片所属分类
+        loadMovieCategories();
+    });
+
+    function loadFavCategories() {
         $.get('/api/favorite/categories', function(data) {
             var sel = $('#fav-cat-select');
+            sel.find('option:gt(0)').remove();
             data.forEach(function(cat) {
                 sel.append('<option value="'+cat.id+'">'+cat.name+' ('+cat.count+')</option>');
             });
         });
-    });
+    }
+
+    function loadMovieCategories() {
+        $.get('/api/favorite/movie_categories?code_36=' + code_36, function(data) {
+            var div = $('#fav-current');
+            div.empty();
+            if (data.length === 0) {
+                div.html('<span style="color:#999;font-size:12px;">未加入任何收藏夹</span>');
+            } else {
+                data.forEach(function(cat) {
+                    div.append(
+                        '<span style="display:inline-block;background:#5bc0de;color:#fff;padding:1px 8px;border-radius:3px;margin:2px;font-size:12px;">' +
+                        cat.name +
+                        ' <a href="javascript:void(0)" onclick="removeFromCategory('+cat.id+')" style="color:#fff;text-decoration:none;font-weight:bold;">&times;</a>' +
+                        '</span>'
+                    );
+                });
+            }
+        });
+    }
 
     function addToCategory() {
         var catId = $('#fav-cat-select').val();
@@ -340,7 +372,50 @@
         fd.append('code_36', code_36);
         fetch('/api/favorite/add', {method:'POST', body:fd})
             .then(r=>r.json()).then(d=>{
+                if (d.code) {
+                    loadMovieCategories();
+                    loadFavCategories();
+                    $('#fav-cat-select').val('');
+                }
                 alert(d.msg);
+            });
+    }
+
+    function removeFromCategory(catId) {
+        var fd = new FormData();
+        fd.append('category_id', catId);
+        fd.append('code_36', code_36);
+        fetch('/api/favorite/remove', {method:'POST', body:fd})
+            .then(r=>r.json()).then(d=>{
+                if (d.code) {
+                    loadMovieCategories();
+                    loadFavCategories();
+                }
+            });
+    }
+
+    function createAndAdd() {
+        var name = $('#fav-new-cat').val().trim();
+        if (!name) return alert('请输入分类名称');
+        var fd = new FormData();
+        fd.append('name', name);
+        fetch('/api/favorite/category', {method:'POST', body:fd})
+            .then(r=>r.json()).then(d=>{
+                if (d.code && d.id) {
+                    // 创建成功，自动加入
+                    var fd2 = new FormData();
+                    fd2.append('category_id', d.id);
+                    fd2.append('code_36', code_36);
+                    fetch('/api/favorite/add', {method:'POST', body:fd2})
+                        .then(r=>r.json()).then(d2=>{
+                            loadMovieCategories();
+                            loadFavCategories();
+                            $('#fav-new-cat').val('');
+                            alert(d2.msg);
+                        });
+                } else {
+                    alert(d.msg);
+                }
             });
     }
 </script>

@@ -139,6 +139,17 @@ async def delete_category(id: int = Form(...), db: Session = Depends(get_db)):
     return {"code": 1, "msg": f"已删除分类「{cat.name}」"}
 
 
+@router.get("/favorite/movie_categories")
+async def get_movie_categories(code_36: str = Query(...), db: Session = Depends(get_db)):
+    fms = db.query(FavoriteMovie).filter(FavoriteMovie.code_36 == code_36).all()
+    result = []
+    for fm in fms:
+        cat = db.query(FavoriteCategory).filter(FavoriteCategory.id == fm.category_id).first()
+        if cat:
+            result.append({"id": cat.id, "name": cat.name})
+    return result
+
+
 @router.post("/favorite/add")
 async def add_to_category(category_id: int = Form(...), code_36: str = Form(...), db: Session = Depends(get_db)):
     exists = db.query(FavoriteMovie).filter(
