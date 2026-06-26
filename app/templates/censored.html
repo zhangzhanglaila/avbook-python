@@ -95,7 +95,7 @@
             </ul>
         </div>
 
-                <a href="/censored?magnet=1{% if solo %}&solo={{ solo }}{% endif %}{% if gc %}&gc={{ gc }}{% endif %}{% if star %}&st={{ star.code_36 }}{% endif %}{% if search %}&search={{ search }}{% endif %}{% if cup %}&cup={{ cup }}{% endif %}"
+                <a href="/censored?{% if not magnet %}magnet=1&{% endif %}{% if solo %}solo={{ solo }}&{% endif %}{% if gc %}gc={{ gc }}&{% endif %}{% if star %}st={{ star.code_36 }}&{% endif %}{% if search %}search={{ search }}&{% endif %}{% if cup %}cup={{ cup }}{% endif %}"
            class="btn btn-sm {% if magnet %}btn-warning{% else %}btn-default{% endif %}">🧲 有磁力</a>
 
         <!-- 罩杯筛选 -->
