@@ -63,11 +63,21 @@ docker-compose up -d
 
 > 数据保存在 `mysql_data/` 目录，只要不删除就不会丢失。
 
+#### 两种构建模式
+
+| 模式 | 命令 | 构建时间 | 爬虫功能 | 适合人群 |
+|---|---|---|---|---|
+| **精简版** | `docker-compose -f docker-compose.simple.yml up -d --build` | ~2分钟 | ❌ 不可用 | 只想浏览数据 |
+| **完整版** | `docker-compose up -d --build` | ~10分钟 | ✅ 可用 | 需要爬取新数据 |
+
+> 💡 **只想看数据不爬虫？** 用精简版，构建快、体积小，Web 管理界面和所有筛选功能都能用。
+
 #### 常用命令
 
 | 操作 | 命令 |
 |---|---|
-| 启动 | `docker-compose up -d` |
+| 启动（完整版） | `docker-compose up -d` |
+| 启动（精简版） | `docker-compose -f docker-compose.simple.yml up -d` |
 | 停止 | `docker-compose down` |
 | 查看日志 | `docker-compose logs -f` |
 | 重启 | `docker-compose restart` |
@@ -186,6 +196,11 @@ docker exec avbook-python-mysql-1 bash -c "mysqldump -uroot -pavbook123 --defaul
 - ⚠️ `javbus` 从 JavBus 首页爬，不与 AVMOO 关联
 
 ## 当前爬虫状态
+
+> ⚠️ 爬虫功能需要完整版镜像（含 Playwright）。精简版（`docker-compose.simple.yml`）只能浏览数据，不能爬取。
+
+| 爬虫 | 状态 | 说明 |
+|---|---|---|
 
 | 爬虫 | 状态 | 说明 |
 |---|---|---|

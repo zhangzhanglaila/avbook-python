@@ -1,0 +1,53 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile.simple
+    ports:
+      - "8000:8000"
+    environment:
+      - DB_HOST=mysql
+      - DB_PORT=3306
+      - DB_USER=root
+      - DB_PASSWORD=avbook123
+      - DB_NAME=avbook
+      - HTTP_PROXY=http://host.docker.internal:7897
+      - HTTPS_PROXY=http://host.docker.internal:7897
+      - NO_PROXY=flaresolverr,mysql,localhost,127.0.0.1,host.docker.internal
+      - AVMOO_HOST=avmoo.shop
+      - JAVBUS_HOST=www.javbus.com
+      - JAVLIB_HOST=www.javlibrary.com
+      - FLARESOLVERR_URL=http://flaresolverr:8191
+    depends_on:
+      mysql:
+        condition: service_healthy
+      flaresolverr:
+        condition: service_started
+    restart: unless-stopped
+
+  flaresolverr:
+    image: ghcr.io/flaresolverr/flaresolverr:latest
+    ports:
+      - "8191:8191"
+    environment:
+      - LOG_LEVEL=info
+    restart: unless-stopped
+
+  mysql:
+    image: mysql:5.7
+    ports:
+      - "3307:3306"
+    environment:
+      - MYSQL_ROOT_PASSWORD=avbook123
+      - MYSQL_DATABASE=avbook
+      - MYSQL_CHARSET=utf8mb4
+      - MYSQL_COLLATION=utf8mb4_unicode_ci
+    volumes:
+      - ./mysql_data:/var/lib/mysql
+      - ./avbook.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-pavbook123"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
