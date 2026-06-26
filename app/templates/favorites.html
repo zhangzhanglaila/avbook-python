@@ -41,8 +41,18 @@
     </div>
 
     {% if cat_id and current_cat %}
-    <div style="margin-bottom: 10px;">
+    <div style="margin-bottom: 10px; display: flex; gap: 8px; align-items: center;">
+        <button class="btn btn-xs btn-info" onclick="showRenameForm()">改名</button>
         <button class="btn btn-xs btn-danger" onclick="deleteCategory({{ cat_id }}, '{{ current_cat.name }}')">删除此分类</button>
+    </div>
+    <div id="rename-form" style="display:none; margin-bottom: 10px; padding: 10px; background: #f5f5f5; border-radius: 5px;">
+        <div class="input-group" style="max-width: 300px;">
+            <input type="text" id="rename-input" class="form-control" value="{{ current_cat.name }}">
+            <span class="input-group-btn">
+                <button class="btn btn-primary" onclick="renameCategory({{ cat_id }})">保存</button>
+                <button class="btn btn-default" onclick="hideRenameForm()">取消</button>
+            </span>
+        </div>
     </div>
     {% endif %}
 
@@ -119,6 +129,25 @@ function deleteCategory(id, name) {
     fetch('/api/favorite/category/delete', {method:'POST', body:fd})
         .then(r=>r.json()).then(d=>{
             if(d.code) window.location.href='/favorites';
+            else alert(d.msg);
+        });
+}
+function showRenameForm() {
+    $('#rename-form').show();
+    $('#rename-input').focus();
+}
+function hideRenameForm() {
+    $('#rename-form').hide();
+}
+function renameCategory(id) {
+    var name = $('#rename-input').val().trim();
+    if (!name) return alert('请输入名称');
+    var fd = new FormData();
+    fd.append('id', id);
+    fd.append('name', name);
+    fetch('/api/favorite/category/rename', {method:'POST', body:fd})
+        .then(r=>r.json()).then(d=>{
+            if(d.code) location.reload();
             else alert(d.msg);
         });
 }

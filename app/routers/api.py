@@ -128,6 +128,16 @@ async def create_category(name: str = Form(...), db: Session = Depends(get_db)):
     return {"code": 1, "msg": f"已创建分类「{name}」", "id": cat.id}
 
 
+@router.post("/favorite/category/rename")
+async def rename_category(id: int = Form(...), name: str = Form(...), db: Session = Depends(get_db)):
+    cat = db.query(FavoriteCategory).filter(FavoriteCategory.id == id).first()
+    if not cat:
+        return {"code": 0, "msg": "分类不存在"}
+    cat.name = name
+    db.commit()
+    return {"code": 1, "msg": f"已重命名为「{name}」"}
+
+
 @router.post("/favorite/category/delete")
 async def delete_category(id: int = Form(...), db: Session = Depends(get_db)):
     cat = db.query(FavoriteCategory).filter(FavoriteCategory.id == id).first()
