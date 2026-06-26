@@ -72,7 +72,7 @@ async def movie_list(
     if owned:
         query = query.filter(AvmooMovie.owned == 1)
     if favorite:
-        query = query.filter(AvmooMovie.favorite > 0)
+        query = query.filter(AvmooMovie.favorite >= 6)
 
     total = query.count()
     movies = query.order_by(AvmooMovie.code_10.desc()).offset((page - 1) * per_page).limit(per_page).all()
@@ -358,10 +358,10 @@ async def favorites_page(
         cat_codes = [fm.code_36 for fm in db.query(FavoriteMovie.code_36).distinct().all()]
         if cat_codes:
             movies = db.query(AvmooMovie).filter(
-                or_(AvmooMovie.favorite > 0, AvmooMovie.code_36.in_(cat_codes))
+                or_(AvmooMovie.favorite >= 6, AvmooMovie.code_36.in_(cat_codes))
             ).order_by(AvmooMovie.favorite.desc()).all()
         else:
-            movies = db.query(AvmooMovie).filter(AvmooMovie.favorite > 0).order_by(AvmooMovie.favorite.desc()).all()
+            movies = db.query(AvmooMovie).filter(AvmooMovie.favorite >= 6).order_by(AvmooMovie.favorite.desc()).all()
 
     # 每个分类的影片数
     cat_counts = {}
