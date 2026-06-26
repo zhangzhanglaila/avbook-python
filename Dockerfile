@@ -2,6 +2,10 @@ FROM python:3.11-slim
 
 WORKDIR /app
 
+# 换国内镜像源
+RUN sed -i 's|URIs: http://deb.debian.org/debian|URIs: http://mirrors.aliyun.com/debian|g' /etc/apt/sources.list.d/debian.sources && \
+    sed -i 's|URIs: http://deb.debian.org/debian-security|URIs: http://mirrors.aliyun.com/debian-security|g' /etc/apt/sources.list.d/debian.sources
+
 # 安装系统依赖（Playwright Chromium 需要）
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libglib2.0-0 \
