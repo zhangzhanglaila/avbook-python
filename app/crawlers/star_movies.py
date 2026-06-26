@@ -37,8 +37,37 @@ class StarMoviesCrawler(BaseCrawler):
             self.log.append(f"[FlareSolverr] 请求失败: {e}")
             return None
 
+    async def fetch_with_playwright(self, url: str) -> str:
+        """使用 Playwright 获取页面内容（SPA 页面）"""
+        from playwright.async_api import async_playwright
+        proxy = self.proxy or os.getenv("HTTP_PROXY", "")
+        async with async_playwright() as p:
+            launch_args = {"headless": True}
+            if proxy:
+                launch_args["proxy"] = {"server": proxy}
+            browser = await p.chromium.launch(**launch_args)
+            try:
+                context = await browser.new_context(
+                    user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+                    locale="zh-CN",
+                )
+                page = await context.new_page()
+                await page.goto(url, wait_until="networkidle", timeout=60000)
+                html = await page.content()
+                return html
+            finally:
+                await browser.close()
+
     async def fetch(self, url: str) -> str:
-        """优先 httpx，403 时回退 FlareSolverr"""
+        """优先 Playwright（SPA 页面），失败时回退 httpx + FlareSolverr"""
+        try:
+            html = await self.fetch_with_playwright(url)
+            if html and len(html) > 2000:
+                return html
+        except Exception as e:
+            self.log.append(f"[fetch] Playwright 失败: {e}")
+
+        # 回退 httpx
         try:
             return await super().fetch(url)
         except Exception as e:
