@@ -10,7 +10,7 @@
 - 🖥️ **Web 管理界面** — 浏览器点击按钮即可爬取，不用输命令
 - 🔗 **三源数据聚合** — AVMOO 影片详情 + JavBus 磁力链接 + JAVLibrary 评分，自动关联
 - 🧲 **磁力链接聚合** — 自动匹配高清/字幕标记，支持一键推送到 qBittorrent
-- ⚡ **原生异步爬虫** — httpx async/await，代码仅 3300 行（原版 37000 行）
+- ⚡ **原生异步爬虫** — httpx + Playwright，代码仅 3500 行（原版 37000 行）
 - 💻 **全平台部署** — Windows / Linux / macOS，Docker 或 pip 均可
 
 ## 快速开始
@@ -87,9 +87,11 @@ docker-compose up -d
 - 🎬 **多源数据爬取** — AVMOO、JavBus、JAVLibrary 三站数据自动聚合
 - 🔍 **搜索筛选** — 按番号、标题搜索，支持高清/字幕/收藏/已拥有等多维筛选
 - 🧲 **磁力链接** — 自动从 JavBus 抓取，支持高清/字幕标记，可推送到 qBittorrent
-- ⭐ **评分数据** — 集成 JAVLibrary 用户评分、收藏/观看/拥有人数
-- 👩 **女优浏览** — 女优列表，按作品数量排序，支持爬取指定女优全部作品
-- 🏷️ **类型分类** — 按类型标签浏览影片
+- ⭐ **评分数据** — 10 星评分系统，集成 JAVLibrary 用户评分、收藏/观看/拥有人数
+- 📁 **收藏夹** — 自定义收藏夹分类，支持新建、改名、删除
+- 👩 **女优浏览** — 女优列表，按作品数量/身高排序，支持罩杯/身高/年龄筛选
+- 🏷️ **类型分类** — 按类型标签浏览影片，兼容新旧格式
+- 🎯 **罩杯筛选** — 影片列表页支持按演员罩杯筛选
 - 📊 **爬虫管理** — Web 页面一键爬取，实时查看进度
 - 🔄 **增量更新** — 支持增量爬取，避免重复抓取
 
@@ -123,27 +125,15 @@ docker exec avbook-python-app-1 python -m app.crawlers.cli javbus_avmoo --max 20
 
 #### 爬取指定女优的全部作品
 
-需要先编辑 `app/crawlers/star_movies.py` 文件，修改 `STARS` 列表：
-
-```python
-# 格式：("star_id", "女优名")
-# star_id 从 AVMOO 女优页面 URL 获取，如 https://avmoo.shop/cn/star/xxxxxxxx
-STARS = [
-    ("1971f1973cf8172f", "椎名そら"),
-    ("aa1709fc6ffeb4f6", "三上悠亜"),
-    # 添加更多女优...
-]
-```
-
-然后执行：
-
 ```bash
-# 爬取 STARS 列表中所有女优的全部影片
-docker exec avbook-python-app-1 python -m app.crawlers.cli star_movies --max 1000
+# 爬取所有收藏女优的全部影片（从收藏夹和高分影片中提取演员）
+docker exec avbook-python-app-1 python -m app.crawlers.cli fav_stars --max 1000
 
 # 爬完后补磁力
 docker exec avbook-python-app-1 python -m app.crawlers.cli javbus_avmoo --max 5000
 ```
+
+> `fav_stars` 会自动从收藏夹和评分≥6的影片中提取演员名单，通过名字搜索 AVMOO 爬取全部作品。
 
 #### 爬取 JAVLibrary 评分
 
@@ -183,7 +173,8 @@ docker exec avbook-python-mysql-1 bash -c "mysqldump -uroot -pavbook123 --defaul
 | `avmoo` | AVMOO 首页 | 最新影片（翻页） | 影片+导演+类别+演员详情 |
 | `javbus_avmoo` | JavBus | AVMOO 已有番号对应的磁力 | 磁力链接 |
 | `javbus` | JavBus 首页 | 最新影片（翻页） | 影片+磁力（不关联AVMOO） |
-| `star_movies` | AVMOO 女优页 | 指定女优的全部作品 | 影片+详情 |
+| `fav_stars` | AVMOO | 收藏女优的全部影片 | 影片+女优详情 |
+| `genre_movies` | AVMOO 类型页 | 指定类型所有影片 | 影片+详情 |
 | `javlib` | JAVLibrary | 最新影片 | 评分+社区统计 |
 | `cleanup` | 数据库 | 不完整记录 | 删除无效数据 |
 
@@ -198,9 +189,6 @@ docker exec avbook-python-mysql-1 bash -c "mysqldump -uroot -pavbook123 --defaul
 ## 当前爬虫状态
 
 > ⚠️ 爬虫功能需要完整版镜像（含 Playwright）。精简版（`docker-compose.simple.yml`）只能浏览数据，不能爬取。
-
-| 爬虫 | 状态 | 说明 |
-|---|---|---|
 
 | 爬虫 | 状态 | 说明 |
 |---|---|---|
@@ -271,26 +259,28 @@ avbook-python/
 ├── app/
 │   ├── crawlers/              # 爬虫模块
 │   │   ├── base.py            # 爬虫基类（HTTP客户端、代理、重试）
-│   │   ├── avmoo.py           # AVMOO 影片爬虫（含导演/类别/演员详情）
+│   │   ├── avmoo.py           # AVMOO 影片爬虫（Playwright，含导演/类别/演员详情）
 │   │   ├── avmoo_genre.py     # AVMOO 类型标签爬虫
 │   │   ├── javbus.py          # JavBus 影片+磁力爬虫
 │   │   ├── javbus_star.py     # JavBus 女优爬虫
 │   │   ├── javlib.py          # JAVLibrary 评分爬虫
 │   │   ├── javlib_genre.py    # JAVLibrary 类型爬虫
-│   │   ├── star_movies.py     # 指定女优全部作品爬虫
+│   │   ├── star_movies.py     # 女优全部作品爬虫（名字搜索）
 │   │   ├── cleanup.py         # 不完整数据清理工具
 │   │   └── cli.py             # 命令行入口
 │   ├── routers/
-│   │   ├── api.py             # API 接口（磁力链接、状态修改）
-│   │   ├── pages.py           # 页面路由（影片列表、详情、女优）
+│   │   ├── api.py             # API 接口（磁力、状态、收藏夹）
+│   │   ├── pages.py           # 页面路由（影片列表、详情、女优、收藏夹）
 │   │   └── qbt.py             # qBittorrent 下载接口
 │   ├── templates/             # Jinja2 HTML 模板
 │   ├── models.py              # 数据库模型（SQLAlchemy ORM）
 │   ├── database.py            # 数据库连接配置
 │   └── main.py                # FastAPI 应用入口
-├── avbook.sql                 # 数据库备份（建表+数据）
-├── docker-compose.yml         # Docker 编排（app + mysql + flaresolverr）
-├── Dockerfile                 # 应用镜像构建
+├── avbook.sql                 # 数据库备份（建表+数据，22MB）
+├── docker-compose.yml         # Docker 编排（完整版，含 Playwright）
+├── docker-compose.simple.yml  # Docker 编排（精简版，无 Playwright）
+├── Dockerfile                 # 应用镜像构建（完整版）
+├── Dockerfile.simple          # 应用镜像构建（精简版）
 ├── requirements.txt           # Python 依赖
 ├── .env.example               # 环境变量模板
 └── README.md
@@ -300,11 +290,11 @@ avbook-python/
 
 | | 本项目 | 原版 (2019) |
 |---|---|---|
-| 语言 | Python 3.10+ | PHP 7.2 |
+| 语言 | Python 3.11+ | PHP 7.2 |
 | 后端 | FastAPI + SQLAlchemy | Laravel 5.8 |
-| 爬虫 | httpx + BeautifulSoup（异步） | GuzzleHttp + QueryList |
+| 爬虫 | httpx + Playwright + BeautifulSoup（异步） | GuzzleHttp + QueryList |
 | 部署 | Docker（全平台） | Laragon（仅 Windows） |
-| 代码量 | 约 3300 行 | 约 37000 行 |
+| 代码量 | 约 3500 行 | 约 37000 行 |
 
 ## 注意事项
 
