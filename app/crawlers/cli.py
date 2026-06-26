@@ -122,8 +122,10 @@ async def main():
         try:
             total_saved = 0
             for gid in genre_ids:
-                page = 1
-                while True:
+                # 从最后一页倒着爬（新影片在后面）
+                page = 500
+                empty_streak = 0
+                while page >= 1:
                     url = f"https://{crawler.host}/cn/genres/{gid}?page={page}"
                     print(f"[类型] {gid} 第{page}页...")
                     try:
@@ -138,8 +140,9 @@ async def main():
                     movie_ids = list(set(re.findall(r'/cn/movies/([a-zA-Z0-9]+)', str(soup))))
 
                     if not movie_ids:
-                        print(f"[类型] {gid} 第{page}页无影片，停止翻页")
-                        break
+                        print(f"[类型] {gid} 第{page}页无影片，继续往前")
+                        page -= 1
+                        continue
 
                     print(f"[类型] {gid} 第{page}页: {len(movie_ids)} 部影片")
                     saved = 0
@@ -174,7 +177,14 @@ async def main():
 
                     total_saved += saved
                     print(f"[类型] {gid} 第{page}页完成，新增 {saved} 部")
-                    page += 1
+                    if saved == 0:
+                        empty_streak += 1
+                        if empty_streak >= 10:
+                            print(f"[类型] 连续 {empty_streak} 页无新增，停止")
+                            break
+                    else:
+                        empty_streak = 0
+                    page -= 1
                     await asyncio.sleep(1)
 
             total_movies = crawler.db.query(AvmooMovie).count()
