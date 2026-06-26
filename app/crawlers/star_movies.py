@@ -17,27 +17,48 @@ class StarMoviesCrawler(BaseCrawler):
         self.base_url = f"https://{self.host}/cn/"
         self.flaresolverr_url = os.getenv("FLARESOLVERR_URL", "http://flaresolverr:8191")
         self.log = []
+        self._playwright = None
+        self._browser = None
+        self._context = None
 
-    async def fetch_with_playwright(self, url: str) -> str:
-        """使用 Playwright 获取页面内容（SPA 页面）"""
+    async def _ensure_browser(self):
+        """确保 Playwright 浏览器已启动（复用会话）"""
+        if self._browser and self._browser.is_connected():
+            return
         from playwright.async_api import async_playwright
         proxy = self.proxy or os.getenv("HTTP_PROXY", "")
-        async with async_playwright() as p:
-            launch_args = {"headless": True}
-            if proxy:
-                launch_args["proxy"] = {"server": proxy}
-            browser = await p.chromium.launch(**launch_args)
+        self._playwright = await async_playwright().start()
+        launch_args = {
+            "headless": True,
+            "args": ["--disable-dev-shm-usage", "--no-sandbox"],
+        }
+        if proxy:
+            launch_args["proxy"] = {"server": proxy}
+        self._browser = await self._playwright.chromium.launch(**launch_args)
+        self._context = await self._browser.new_context(
+            user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+            locale="zh-CN",
+        )
+
+    async def fetch_with_playwright(self, url: str) -> str:
+        """使用 Playwright 获取页面内容（复用浏览器会话）"""
+        for attempt in range(2):
             try:
-                context = await browser.new_context(
-                    user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-                    locale="zh-CN",
-                )
-                page = await context.new_page()
-                await page.goto(url, wait_until="networkidle", timeout=60000)
-                html = await page.content()
-                return html
-            finally:
-                await browser.close()
+                await self._ensure_browser()
+                page = await self._context.new_page()
+                try:
+                    await page.goto(url, wait_until="networkidle", timeout=60000)
+                    html = await page.content()
+                    return html
+                finally:
+                    await page.close()
+            except Exception as e:
+                if attempt == 0:
+                    # 浏览器可能崩溃了，重置后重试
+                    await self.close_browser()
+                    self.log.append(f"[Playwright] 重试: {e}")
+                else:
+                    raise
 
     async def fetch(self, url: str) -> str:
         """优先 Playwright，失败时回退 httpx + FlareSolverr"""
@@ -505,5 +526,23 @@ class StarMoviesCrawler(BaseCrawler):
 
         return self.log
 
+    async def close_browser(self):
+        """关闭 Playwright 浏览器"""
+        if self._browser:
+            await self._browser.close()
+            self._browser = None
+        if self._playwright:
+            await self._playwright.stop()
+            self._playwright = None
+
     def close(self):
+        import asyncio
+        try:
+            loop = asyncio.get_event_loop()
+            if loop.is_running():
+                loop.create_task(self.close_browser())
+            else:
+                loop.run_until_complete(self.close_browser())
+        except Exception:
+            pass
         self.db.close()
