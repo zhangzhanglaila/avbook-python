@@ -31,6 +31,18 @@ async def movie_list(
     per_page = 30
     query = db.query(AvmooMovie)
 
+    # 按收藏夹分类筛选
+    fav_cat = request.query_params.get("fav_cat", "")
+    fav_cat_info = None
+    if fav_cat:
+        fav_cat_info = db.query(FavoriteCategory).filter(FavoriteCategory.id == int(fav_cat)).first()
+        if fav_cat_info:
+            fav_codes = [fm.code_36 for fm in db.query(FavoriteMovie).filter(FavoriteMovie.category_id == int(fav_cat)).all()]
+            if fav_codes:
+                query = query.filter(AvmooMovie.code_36.in_(fav_codes))
+            else:
+                query = query.filter(AvmooMovie.code_36 == "none")  # 空结果
+
     # 按分类筛选
     gc = request.query_params.get("gc", "")
     genre_info = None
@@ -80,10 +92,15 @@ async def movie_list(
 
     # 构建标题
     title = ""
-    if genre_info:
+    if fav_cat_info:
+        title = fav_cat_info.name
+    elif genre_info:
         title = genre_info.genre_dsce
     elif star_info:
         title = star_info.star_name
+
+    # 获取所有收藏夹分类
+    fav_categories = db.query(FavoriteCategory).order_by(FavoriteCategory.sort_order, FavoriteCategory.id).all()
 
     return templates.TemplateResponse("censored.html", {
         "request": request,
@@ -99,6 +116,9 @@ async def movie_list(
         "magnet": magnet,
         "solo": solo,
         "stars": [],
+        "fav_categories": fav_categories,
+        "fav_cat": fav_cat,
+        "fav_cat_info": fav_cat_info,
     })
 
 
