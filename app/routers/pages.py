@@ -43,13 +43,20 @@ async def movie_list(
             else:
                 query = query.filter(AvmooMovie.code_36 == "none")  # 空结果
 
-    # 按分类筛选
+    # 按分类筛选（兼容新旧格式）
     gc = request.query_params.get("gc", "")
     genre_info = None
     if gc:
         genre_info = db.query(AvmooGenre).filter(AvmooGenre.genre_code == gc).first()
         if genre_info:
-            query = query.filter(AvmooMovie.Genre.ilike(f"%{gc}%"))
+            # 找同名类型的其他 code（新旧格式）
+            same_name_genres = db.query(AvmooGenre).filter(AvmooGenre.genre_dsce == genre_info.genre_dsce).all()
+            genre_codes = [g.genre_code for g in same_name_genres]
+            if gc not in genre_codes:
+                genre_codes.append(gc)
+            from sqlalchemy import or_
+            genre_conditions = [AvmooMovie.Genre.like(f"%{code}%") for code in genre_codes]
+            query = query.filter(or_(*genre_conditions))
 
     # 按演员筛选
     star_id = request.query_params.get("st", "")
