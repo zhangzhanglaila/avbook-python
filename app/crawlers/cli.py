@@ -20,6 +20,7 @@ async def main():
         print("  javlib_genre - 爬取 JAVLibrary 类型")
         print("  star_movies  - 爬取指定女优的所有影片（需修改 star_movies.py）")
         print("  fav_stars    - 爬取所有收藏女优的全部影片")
+        print("  genre_movies - 爬取指定类型的所有影片（默认: 女上位+颜面骑乘）")
         print("  cleanup      - 清理不完整数据")
         sys.exit(1)
 
@@ -108,6 +109,81 @@ async def main():
             for line in crawler.log:
                 print(line)
         finally:
+            crawler.close()
+        return
+    elif crawler_type == "genre_movies":
+        from app.crawlers.star_movies import StarMoviesCrawler
+        from app.models import AvmooMovie
+        crawler = StarMoviesCrawler()
+        # 默认类型: 女上位 + 颜面骑乘
+        genre_ids = ["qmnrjgn", "c9f4eeaad392142d"]
+        print(f"开始爬取类型影片: {genre_ids}")
+
+        try:
+            total_saved = 0
+            for gid in genre_ids:
+                page = 1
+                while True:
+                    url = f"https://{crawler.host}/cn/genres/{gid}?page={page}"
+                    print(f"[类型] {gid} 第{page}页...")
+                    try:
+                        html = await crawler.fetch(url)
+                    except Exception as e:
+                        print(f"[类型] 页面获取失败: {e}")
+                        break
+
+                    from bs4 import BeautifulSoup
+                    import re
+                    soup = BeautifulSoup(html, "lxml")
+                    movie_ids = list(set(re.findall(r'/cn/movies/([a-zA-Z0-9]+)', str(soup))))
+
+                    if not movie_ids:
+                        print(f"[类型] {gid} 第{page}页无影片，停止翻页")
+                        break
+
+                    print(f"[类型] {gid} 第{page}页: {len(movie_ids)} 部影片")
+                    saved = 0
+                    for mid in movie_ids:
+                        existing = crawler.db.query(AvmooMovie).filter(AvmooMovie.code_36 == mid).first()
+                        if existing:
+                            continue
+                        movie_data = await crawler.crawl_movie(mid)
+                        if not movie_data:
+                            continue
+                        try:
+                            from app.models import AvmooDirector, AvmooStudio, AvmooLabel, AvmooSeries, AvmooGenre, AvmooStar
+                            if movie_data.get('Director'):
+                                crawler.db.merge(AvmooDirector(code_36=movie_data['Director'], code_10=hash(movie_data['Director'])%1000000, director_name=movie_data.get('Director_name','')))
+                            if movie_data.get('Studio'):
+                                crawler.db.merge(AvmooStudio(code_36=movie_data['Studio'], code_10=hash(movie_data['Studio'])%1000000, studio_name=movie_data.get('Studio_name','')))
+                            if movie_data.get('Label'):
+                                crawler.db.merge(AvmooLabel(code_36=movie_data['Label'], code_10=hash(movie_data['Label'])%1000000, label_name=movie_data.get('Label_name','')))
+                            if movie_data.get('Series'):
+                                crawler.db.merge(AvmooSeries(code_36=movie_data['Series'], code_10=hash(movie_data['Series'])%1000000, series_name=movie_data.get('Series_name','')))
+                            for i, gid2 in enumerate(movie_data.get('Genre_ids', [])):
+                                gname = movie_data.get('Genre_names', [''])[i] if i < len(movie_data.get('Genre_names', [])) else ''
+                                crawler.db.merge(AvmooGenre(genre_code=gid2, genre_dsce=gname))
+                            clean_data = {k: v for k, v in movie_data.items() if k not in ('Director_name','Studio_name','Label_name','Series_name','Genre_ids','Genre_names','Star_ids','Star_names')}
+                            crawler.db.merge(AvmooMovie(**clean_data))
+                            crawler.db.commit()
+                            saved += 1
+                        except Exception as e:
+                            crawler.db.rollback()
+                            print(f"[ERROR] 保存失败 {mid}: {e}")
+                        await asyncio.sleep(0.3)
+
+                    total_saved += saved
+                    print(f"[类型] {gid} 第{page}页完成，新增 {saved} 部")
+                    page += 1
+                    await asyncio.sleep(1)
+
+            total_movies = crawler.db.query(AvmooMovie).count()
+            print(f"\n{'='*50}")
+            print(f"类型爬取完成！新增 {total_saved} 部影片，数据库共 {total_movies} 部")
+            for line in crawler.log:
+                print(line)
+        finally:
+            await crawler.close_browser()
             crawler.close()
         return
     elif crawler_type == "cleanup":
