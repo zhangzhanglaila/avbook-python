@@ -61,92 +61,52 @@ async def main():
         crawler = JavlibGenreCrawler()
     elif crawler_type == "fav_stars":
         from app.crawlers.star_movies import StarMoviesCrawler
-        from app.models import AvmooStar
+        from app.models import AvmooStar, AvmooMovie, FavoriteMovie
         crawler = StarMoviesCrawler()
-        fav_stars = crawler.db.query(AvmooStar).filter(AvmooStar.favorite != 0).all()
-        if not fav_stars:
-            print("数据库中没有收藏的女优（avbook_avmoo_star 表 favorite=0）")
+
+        # 从收藏影片和高分影片中提取演员名
+        fav_movie_codes = [fm.code_36 for fm in crawler.db.query(FavoriteMovie.code_36).all()]
+        high_score_movies = crawler.db.query(AvmooMovie).filter(AvmooMovie.favorite >= 6).all()
+        for m in high_score_movies:
+            if m.code_36 not in fav_movie_codes:
+                fav_movie_codes.append(m.code_36)
+
+        if not fav_movie_codes:
+            print("没有收藏影片（FavoriteMovie 表为空且无 favorite>=6 的影片）")
             crawler.close()
             return
-        print(f"找到 {len(fav_stars)} 位收藏女优，开始爬取...")
-        for star in fav_stars:
-            print(f"  - {star.star_name} (id={star.code_36})")
+
+        # 提取演员名（去重）
+        star_names = set()
+        for code in fav_movie_codes:
+            movie = crawler.db.query(AvmooMovie).filter(AvmooMovie.code_36 == code).first()
+            if movie and movie.JAV_Idols:
+                star_codes = [s.strip("[]") for s in movie.JAV_Idols.split("][") if s.strip("[]")]
+                for sid in star_codes:
+                    star = crawler.db.query(AvmooStar).filter(AvmooStar.code_36 == sid).first()
+                    if star and star.star_name:
+                        star_names.add(star.star_name)
+
+        if not star_names:
+            print("收藏影片中没有找到演员信息")
+            crawler.close()
+            return
+
+        print(f"找到 {len(star_names)} 位收藏女优，开始爬取...")
+        for name in sorted(star_names):
+            print(f"  - {name}")
+
         try:
-            from app.models import AvmooMovie, AvmooDirector, AvmooStudio, AvmooLabel, AvmooSeries, AvmooGenre
-            total_saved = 0
-            for star in fav_stars:
-                print(f"\n{'='*50}")
-                print(f"[女优] 开始爬取: {star.star_name} (id={star.code_36})")
+            for name in sorted(star_names):
+                await crawler.crawl_actress(name, max_movies=max_count)
+                await asyncio.sleep(2)
 
-                # 更新女优详情
-                star_data = await crawler.crawl_star(star.code_36)
-                if star_data:
-                    crawler.db.merge(AvmooStar(**star_data))
-                    crawler.db.commit()
-                    print(f"[女优] 更新成功: {star_data['star_name']} | 影片:{star_data.get('file_num', 0)}")
-                else:
-                    print(f"[女优] 详情爬取失败，使用已有数据: {star.star_name}")
-
-                # 爬取该女优的所有影片
-                movie_ids = await crawler.crawl_star_movies(star.code_36, max_movies=max_count)
-                print(f"[女优] {star.star_name} 待爬取影片: {len(movie_ids)} 部")
-
-                saved = 0
-                for movie_id in movie_ids:
-                    movie_data = await crawler.crawl_movie(movie_id)
-                    if not movie_data:
-                        continue
-
-                    try:
-                        if movie_data.get('Director'):
-                            crawler.db.merge(AvmooDirector(
-                                code_36=movie_data['Director'],
-                                code_10=int(movie_data['Director'][:6], 16),
-                                director_name=movie_data.get('Director_name', '')
-                            ))
-                        if movie_data.get('Studio'):
-                            crawler.db.merge(AvmooStudio(
-                                code_36=movie_data['Studio'],
-                                code_10=int(movie_data['Studio'][:6], 16),
-                                studio_name=movie_data.get('Studio_name', '')
-                            ))
-                        if movie_data.get('Label'):
-                            crawler.db.merge(AvmooLabel(
-                                code_36=movie_data['Label'],
-                                code_10=int(movie_data['Label'][:6], 16),
-                                label_name=movie_data.get('Label_name', '')
-                            ))
-                        if movie_data.get('Series'):
-                            crawler.db.merge(AvmooSeries(
-                                code_36=movie_data['Series'],
-                                code_10=int(movie_data['Series'][:6], 16),
-                                series_name=movie_data.get('Series_name', '')
-                            ))
-                        for i, gid in enumerate(movie_data.get('Genre_ids', [])):
-                            gname = movie_data.get('Genre_names', [''])[i] if i < len(movie_data.get('Genre_names', [])) else ''
-                            crawler.db.merge(AvmooGenre(genre_code=gid, genre_dsce=gname))
-
-                        clean_data = {k: v for k, v in movie_data.items()
-                                      if k not in ('Director_name', 'Studio_name', 'Label_name',
-                                                   'Series_name', 'Genre_ids', 'Genre_names', 'Star_ids', 'Star_names')}
-                        crawler.db.merge(AvmooMovie(**clean_data))
-                        crawler.db.commit()
-                        saved += 1
-                    except Exception as e:
-                        crawler.db.rollback()
-                        print(f"[ERROR] 保存影片失败 {movie_id}: {e}")
-
-                    await asyncio.sleep(0.5)
-
-                total_saved += saved
-                print(f"[女优] {star.star_name} 完成，新增 {saved} 部影片")
-                await asyncio.sleep(1)
-
-            # 统计
             total_movies = crawler.db.query(AvmooMovie).count()
             total_stars_count = crawler.db.query(AvmooStar).count()
             print(f"\n{'='*50}")
-            print(f"全部完成！新增 {total_saved} 部影片，数据库共 {total_movies} 部影片，{total_stars_count} 位女优")
+            print(f"全部完成！数据库共 {total_movies} 部影片，{total_stars_count} 位女优")
+            for line in crawler.log:
+                print(line)
         finally:
             crawler.close()
         return

@@ -180,20 +180,20 @@ class AvmooCrawler(BaseCrawler):
                 if val and val != '-':
                     series_name = val
 
-        # 类别（从链接提取，新格式 /cn/genres/数字ID）
+        # 类别（从链接提取，新格式 /cn/genres/字母数字ID）
         for a_tag in soup.select("a[href*='/genres/']"):
             gname = a_tag.text.strip()
             href = a_tag.get("href", "")
-            match = re.search(r'/genres/(\d+)', href)
+            match = re.search(r'/genres/([a-zA-Z0-9]+)', href)
             if match and gname:
                 genre_ids.append(match.group(1))
                 genre_names.append(gname)
 
-        # 演员（从链接提取，新格式 /cn/actresses/数字ID）
+        # 演员（从链接提取，新格式 /cn/actresses/字母数字ID）
         for a_tag in soup.select("a[href*='/actresses/']"):
             sname = a_tag.text.strip()
             href = a_tag.get("href", "")
-            match = re.search(r'/actresses/(\d+)', href)
+            match = re.search(r'/actresses/([a-zA-Z0-9]+)', href)
             if match and sname:
                 star_ids.append(match.group(1))
                 star_names.append(sname)
@@ -216,9 +216,15 @@ class AvmooCrawler(BaseCrawler):
             self.log.append(f"[AVMOO] 跳过（无演员）: {censored_id}")
             return None
 
+        # code_10: 旧格式用 hex 转换，新格式用 hash
+        try:
+            code_10 = int(movie_id[:6], 16)
+        except ValueError:
+            code_10 = hash(movie_id) % 1000000
+
         return {
             "code_36": movie_id,
-            "code_10": int(movie_id[:6], 16),
+            "code_10": code_10,
             "censored_id": censored_id,
             "movie_title": title,
             "movie_pic_cover": cover,
@@ -243,10 +249,14 @@ class AvmooCrawler(BaseCrawler):
         }
 
     async def crawl_star(self, star_id: str) -> dict | None:
-        """爬取演员完整详情"""
-        url = f"{self.base_url}star/{star_id}"
+        """爬取演员完整详情（支持新旧 URL 格式）"""
+        # 新格式: /cn/actresses/7位id, 旧格式: /cn/star/16位hex
+        if len(star_id) <= 8:
+            url = f"{self.base_url}actresses/{star_id}"
+        else:
+            url = f"{self.base_url}star/{star_id}"
         try:
-            html = await self.fetch(url)
+            html = await self.fetch_with_playwright(url)
         except Exception as e:
             self.log.append(f"[ERROR] star {url}: {e}")
             return None
@@ -265,15 +275,23 @@ class AvmooCrawler(BaseCrawler):
         if not name:
             return None
 
-        # 头像（没有头像则跳过）
+        # 头像（兼容新旧结构）
         pic = ""
         img_tag = soup.select_one(".photo-frame img")
         if img_tag:
             pic = img_tag.get("src", "")
         if not pic or "nowprinting" in pic:
-            return None
+            avatar = soup.select_one(".profile-avatar img")
+            if avatar:
+                pic = avatar.get("src", "")
+        if not pic:
+            for img in soup.select("img"):
+                src = img.get("src", "")
+                if "actress" in src or "star" in src:
+                    pic = src
+                    break
 
-        # 详细信息
+        # 详细信息（兼容新旧页面结构）
         birthday = ""
         age = ""
         cupsize = ""
@@ -284,6 +302,7 @@ class AvmooCrawler(BaseCrawler):
         hometown = ""
         hobby = ""
 
+        # 旧结构: .photo-info p
         for p_tag in soup.select(".photo-info p"):
             text = p_tag.text.strip()
             if "生日:" in text:
@@ -305,9 +324,36 @@ class AvmooCrawler(BaseCrawler):
             elif "愛好:" in text or "爱好:" in text:
                 hobby = text.split(":")[-1].strip()
 
+        # 新结构: 从页面文本提取
+        if not birthday:
+            page_text = soup.get_text()
+            match = re.search(r'生日[:：]?\s*(\d{4}-\d{2}-\d{2})', page_text)
+            if match:
+                birthday = match.group(1)
+            match = re.search(r'身高[:：]?\s*(\d+)', page_text)
+            if match:
+                height = match.group(1)
+            match = re.search(r'罩杯[:：]?\s*([A-Z]+)', page_text)
+            if match:
+                cupsize = match.group(1)
+            match = re.search(r'三围[:：]?\s*B(\d+)\s*/\s*W(\d+)\s*/\s*H(\d+)', page_text)
+            if match:
+                bust = match.group(1)
+                waist = match.group(2)
+                hips = match.group(3)
+            match = re.search(r'年龄[:：]?\s*(\d+)', page_text)
+            if match:
+                age = match.group(1)
+
+        # code_10: 旧格式用 hex 转换，新格式用 hash
+        try:
+            code_10 = int(star_id[:6], 16)
+        except ValueError:
+            code_10 = hash(star_id) % 1000000
+
         return {
             "code_36": star_id,
-            "code_10": int(star_id[:6], 16),
+            "code_10": code_10,
             "star_name": name,
             "star_pic": pic,
             "star_birthday": birthday,

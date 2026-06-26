@@ -1,4 +1,4 @@
-"""根据女优名字/番号，爬取女优详情 + 所有影片"""
+"""根据女优名字搜索 AVMOO，爬取女优所有影片（适配 2026 年新结构）"""
 import asyncio
 import re
 import os
@@ -17,25 +17,6 @@ class StarMoviesCrawler(BaseCrawler):
         self.base_url = f"https://{self.host}/cn/"
         self.flaresolverr_url = os.getenv("FLARESOLVERR_URL", "http://flaresolverr:8191")
         self.log = []
-
-    async def _get_via_flaresolverr(self, url: str) -> str | None:
-        """通过 FlareSolverr 获取页面内容（绕过 403）"""
-        import httpx as _httpx
-        try:
-            async with _httpx.AsyncClient(timeout=60.0) as client:
-                resp = await client.post(
-                    f"{self.flaresolverr_url}/v1",
-                    json={"cmd": "request.get", "url": url, "maxTimeout": 50000},
-                )
-                data = resp.json()
-                if data.get("status") == "ok":
-                    return data.get("solution", {}).get("response", "")
-                else:
-                    self.log.append(f"[FlareSolverr] 错误: {data.get('message', 'unknown')}")
-                    return None
-        except Exception as e:
-            self.log.append(f"[FlareSolverr] 请求失败: {e}")
-            return None
 
     async def fetch_with_playwright(self, url: str) -> str:
         """使用 Playwright 获取页面内容（SPA 页面）"""
@@ -59,141 +40,151 @@ class StarMoviesCrawler(BaseCrawler):
                 await browser.close()
 
     async def fetch(self, url: str) -> str:
-        """优先 Playwright（SPA 页面），失败时回退 httpx + FlareSolverr"""
+        """优先 Playwright，失败时回退 httpx + FlareSolverr"""
         try:
             html = await self.fetch_with_playwright(url)
-            if html and len(html) > 2000:
+            if html and len(html) > 3000:
                 return html
         except Exception as e:
             self.log.append(f"[fetch] Playwright 失败: {e}")
 
-        # 回退 httpx
         try:
             return await super().fetch(url)
         except Exception as e:
             if "403" in str(e):
                 self.log.append(f"[fetch] httpx 403, 回退 FlareSolverr: {url}")
-                html = await self._get_via_flaresolverr(url)
-                if html:
-                    return html
+                import httpx as _httpx
+                try:
+                    async with _httpx.AsyncClient(timeout=60.0) as client:
+                        resp = await client.post(
+                            f"{self.flaresolverr_url}/v1",
+                            json={"cmd": "request.get", "url": url, "maxTimeout": 50000},
+                        )
+                        data = resp.json()
+                        if data.get("status") == "ok":
+                            return data.get("solution", {}).get("response", "")
+                except Exception:
+                    pass
             raise
 
-    async def search_star_by_name(self, name: str) -> list[str]:
-        """通过女优名字搜索，返回 star_id 列表"""
+    async def search_actress(self, name: str) -> list[str]:
+        """搜索女优，返回搜索结果中的影片 ID 列表"""
         url = f"{self.base_url}search/{name}"
         try:
             html = await self.fetch(url)
         except Exception as e:
-            self.log.append(f"[ERROR] search star {name}: {e}")
+            self.log.append(f"[搜索] 失败 {name}: {e}")
             return []
 
         soup = BeautifulSoup(html, "lxml")
-        star_ids = []
-        for a_tag in soup.select("a.avatar-box[href*='/star/']"):
-            href = a_tag.get("href", "")
-            match = re.search(r'/star/([a-f0-9]+)', href)
+        movie_ids = []
+        for a in soup.select('a[href*="/cn/movies/"]'):
+            href = a.get("href", "")
+            match = re.search(r'/cn/movies/([a-zA-Z0-9]+)', href)
             if match:
-                star_ids.append(match.group(1))
-        return star_ids
+                movie_ids.append(match.group(1))
+        return list(set(movie_ids))
 
-    async def find_star_by_censored_id(self, censored_id: str) -> list[str]:
-        """通过番号找到影片页面，提取女优 star_id 列表"""
-        # 先搜索番号
-        url = f"{self.base_url}search/{censored_id}"
-        try:
-            html = await self.fetch(url)
-        except Exception as e:
-            self.log.append(f"[ERROR] search {censored_id}: {e}")
-            return []
-
-        soup = BeautifulSoup(html, "lxml")
-        # 找到第一个匹配的影片链接
-        for a_tag in soup.select('a[href*="/cn/movie/"]'):
-            href = a_tag.get("href", "")
-            match = re.search(r'/cn/movie/([a-f0-9]{16})', href)
-            if match:
-                movie_id = match.group(1)
-                # 爬取影片详情页提取演员
-                return await self._get_stars_from_movie(movie_id)
-        return []
-
-    async def _get_stars_from_movie(self, movie_id: str) -> list[str]:
-        """从影片详情页提取演员 star_id 列表"""
-        url = f"{self.base_url}movie/{movie_id}"
+    async def get_actress_id_from_movie(self, movie_id: str, actress_name: str) -> str | None:
+        """从影片详情页找到演员的新 ID"""
+        url = f"{self.base_url}movies/{movie_id}"
         try:
             html = await self.fetch(url)
         except Exception:
-            return []
-
-        soup = BeautifulSoup(html, "lxml")
-        star_ids = []
-        for a_tag in soup.select("a.avatar-box[href*='/star/']"):
-            href = a_tag.get("href", "")
-            match = re.search(r'/star/([a-f0-9]+)', href)
-            if match:
-                star_ids.append(match.group(1))
-        return star_ids
-
-    async def crawl_star(self, star_id: str) -> dict | None:
-        """爬取女优完整详情"""
-        url = f"{self.base_url}star/{star_id}"
-        try:
-            html = await self.fetch(url)
-        except Exception as e:
-            self.log.append(f"[ERROR] star {url}: {e}")
             return None
 
         soup = BeautifulSoup(html, "lxml")
+        for a_tag in soup.select("a[href*='/actresses/']"):
+            name_tag = a_tag.text.strip()
+            if actress_name in name_tag or name_tag in actress_name:
+                href = a_tag.get("href", "")
+                match = re.search(r'/actresses/([a-zA-Z0-9]+)', href)
+                if match:
+                    return match.group(1)
+        return None
 
-        name = ""
+    async def crawl_actress_page(self, actress_id: str) -> tuple[dict | None, list[str]]:
+        """访问演员页面，返回 (演员详情, 影片ID列表)"""
+        url = f"{self.base_url}actresses/{actress_id}"
+        try:
+            html = await self.fetch(url)
+        except Exception as e:
+            self.log.append(f"[演员页] 失败 {actress_id}: {e}")
+            return None, []
+
+        soup = BeautifulSoup(html, "lxml")
+
+        # 从 title 提取名字
         title_tag = soup.select_one("title")
+        name = ""
         if title_tag:
             match = re.search(r'^(.+?)\s*-\s*演员', title_tag.text.strip())
             if match:
                 name = match.group(1).strip()
+
         if not name:
-            return None
+            return None, []
 
+        # 从页面文本提取详细信息
+        page_text = soup.get_text()
+        birthday = ""
+        age = ""
+        cupsize = ""
+        height = ""
+        bust = ""
+        waist = ""
+        hips = ""
+        hobby = ""
+
+        match = re.search(r'生日[:：]?\s*(\d{4}-\d{2}-\d{2})', page_text)
+        if match:
+            birthday = match.group(1)
+
+        match = re.search(r'身高[:：]?\s*(\d+)', page_text)
+        if match:
+            height = match.group(1)
+
+        match = re.search(r'罩杯[:：]?\s*([A-Z]+)', page_text)
+        if match:
+            cupsize = match.group(1)
+
+        match = re.search(r'三围[:：]?\s*B(\d+)\s*/\s*W(\d+)\s*/\s*H(\d+)', page_text)
+        if match:
+            bust = match.group(1)
+            waist = match.group(2)
+            hips = match.group(3)
+
+        match = re.search(r'年龄[:：]?\s*(\d+)', page_text)
+        if match:
+            age = match.group(1)
+
+        match = re.search(r'爱好[:：]?\s*(.+?)(?=身高|罩杯|三围|生日|年龄|$)', page_text)
+        if match:
+            hobby = match.group(1).strip()[:100]
+
+        # 头像
         pic = ""
-        img_tag = soup.select_one(".photo-frame img")
-        if img_tag:
-            pic = img_tag.get("src", "")
-        # 不再跳过 nowprinting 的演员
+        for img in soup.select("img"):
+            src = img.get("src", "")
+            if "actress" in src or "star" in src:
+                pic = src
+                break
+        avatar = soup.select_one(".profile-avatar img")
+        if avatar:
+            pic = avatar.get("src", "") or pic
 
-        birthday = age = cupsize = height = bust = waist = hips = hometown = hobby = ""
-        for p_tag in soup.select(".photo-info p"):
-            text = p_tag.text.strip()
-            if "生日:" in text:
-                birthday = text.split(":")[-1].strip()
-            elif "年齡:" in text or "年龄:" in text:
-                age = re.sub(r"[^\d]", "", text)
-            elif "罩杯:" in text:
-                cupsize = text.split(":")[-1].strip()
-            elif "身高:" in text:
-                height = re.sub(r"[^\d]", "", text)
-            elif "胸圍:" in text or "胸围:" in text:
-                bust = re.sub(r"[^\d]", "", text)
-            elif "腰圍:" in text or "腰围:" in text:
-                waist = re.sub(r"[^\d]", "", text)
-            elif "臀圍:" in text or "臀围:" in text:
-                hips = re.sub(r"[^\d]", "", text)
-            elif "出生地:" in text:
-                hometown = text.split(":")[-1].strip()
-            elif "愛好:" in text or "爱好:" in text:
-                hobby = text.split(":")[-1].strip()
+        # 影片列表
+        movie_ids = []
+        for a in soup.select('a[href*="/cn/movies/"]'):
+            href = a.get("href", "")
+            match = re.search(r'/cn/movies/([a-zA-Z0-9]+)', href)
+            if match:
+                movie_ids.append(match.group(1))
+        movie_ids = list(set(movie_ids))
 
-        # 获取影片数量
-        file_num = 0
-        for p_tag in soup.select(".photo-info p"):
-            text = p_tag.text.strip()
-            if "影片:" in text or "片量:" in text:
-                match = re.search(r'(\d+)', text)
-                if match:
-                    file_num = int(match.group(1))
-
-        return {
-            "code_36": star_id,
-            "code_10": int(star_id[:6], 16),
+        star_data = {
+            "code_36": actress_id,
+            "code_10": hash(actress_id) % 1000000,
             "star_name": name,
             "star_pic": pic,
             "star_birthday": birthday,
@@ -203,55 +194,16 @@ class StarMoviesCrawler(BaseCrawler):
             "star_bust": int(bust) if bust else 0,
             "star_waist": int(waist) if waist else 0,
             "star_hip": int(hips) if hips else 0,
-            "hometown": hometown,
+            "hometown": "",
             "hobby": hobby,
-            "file_num": file_num,
+            "file_num": len(movie_ids),
         }
 
-    async def crawl_star_movies(self, star_id: str, max_movies: int = 50) -> list[dict]:
-        """爬取女优的所有影片"""
-        movies = []
-        page = 1
-
-        while len(movies) < max_movies:
-            url = f"{self.base_url}star/{star_id}?page={page}"
-            try:
-                html = await self.fetch(url)
-            except Exception:
-                break
-
-            soup = BeautifulSoup(html, "lxml")
-            movie_links = soup.select('a[href*="/cn/movie/"]')
-            if not movie_links:
-                break
-
-            page_movie_ids = []
-            for a_tag in movie_links:
-                href = a_tag.get("href", "")
-                match = re.search(r'/cn/movie/([a-f0-9]{16})', href)
-                if match:
-                    page_movie_ids.append(match.group(1))
-
-            if not page_movie_ids:
-                break
-
-            for movie_id in page_movie_ids:
-                if len(movies) >= max_movies:
-                    break
-                # 检查是否已存在
-                existing = self.db.query(AvmooMovie).filter(AvmooMovie.code_36 == movie_id).first()
-                if existing:
-                    continue
-                movies.append(movie_id)
-
-            page += 1
-            await asyncio.sleep(0.5)
-
-        return movies
+        return star_data, movie_ids
 
     async def crawl_movie(self, movie_id: str) -> dict | None:
-        """爬取单部影片完整详情"""
-        url = f"{self.base_url}movie/{movie_id}"
+        """爬取单部影片详情"""
+        url = f"{self.base_url}movies/{movie_id}"
         try:
             html = await self.fetch(url)
         except Exception:
@@ -259,80 +211,70 @@ class StarMoviesCrawler(BaseCrawler):
 
         soup = BeautifulSoup(html, "lxml")
 
-        title_tag = soup.select_one("h3")
+        # 标题
+        title_tag = soup.select_one("h1")
         if not title_tag:
             return None
         title = title_tag.text.strip()
 
+        # 番号
         censored_id = ""
-        for span in soup.select("span[style*='CC0000']"):
-            text = span.text.strip()
-            if re.match(r'^[A-Z]+-\d+$', text):
-                censored_id = text
-                break
+        censored_match = re.search(r'([A-Z]+-\d+)', title)
+        if censored_match:
+            censored_id = censored_match.group(1)
+        else:
+            for span in soup.select("span"):
+                text = span.text.strip()
+                if re.match(r'^[A-Z]+-\d+$', text):
+                    censored_id = text
+                    break
 
+        # 封面
         cover = ""
-        big_image = soup.select_one(".bigImage img")
-        if big_image:
-            cover = big_image.get("src", "")
-            cover = cover.replace("https://jp.netcdn.space/digital/video/", "")
-            cover = cover.replace("https://pics.dmm.co.jp/digital/video/", "")
+        for img in soup.select("img"):
+            src = img.get("src", "")
+            if "netcdn" in src or "dmm" in src:
+                cover = src.replace("https://jp.netcdn.space/digital/video/", "")
+                cover = cover.replace("https://pics.dmm.co.jp/digital/video/", "")
+                break
 
         if not censored_id or not title or not cover:
             return None
 
-        release_date = movie_length = director_id = director_name = ""
-        studio_id = studio_name = label_id = label_name = series_id = series_name = ""
+        # 详细信息
+        release_date = movie_length = ""
+        director_id = director_name = ""
+        studio_id = studio_name = ""
+        label_id = label_name = ""
+        series_id = series_name = ""
         genre_ids, genre_names, star_ids, star_names = [], [], [], []
         sample_count = 0
 
-        for p_tag in soup.select("p"):
-            text = p_tag.text.strip()
-            if "發行時間:" in text or "发行时间:" in text:
-                release_date = text.split(":")[-1].strip()
-            elif "長度:" in text or "长度:" in text:
-                movie_length = re.sub(r"[^\d]", "", text)
-            elif "導演:" in text or "导演:" in text:
-                a_tag = p_tag.select_one("a[href*='/director/']")
-                if a_tag:
-                    director_name = a_tag.text.strip()
-                    match = re.search(r'/director/([a-f0-9]+)', a_tag.get("href", ""))
-                    if match:
-                        director_id = match.group(1)
-            elif "製作商:" in text or "制作商:" in text:
-                a_tag = p_tag.select_one("a[href*='/studio/']")
-                if a_tag:
-                    studio_name = a_tag.text.strip()
-                    match = re.search(r'/studio/([a-f0-9]+)', a_tag.get("href", ""))
-                    if match:
-                        studio_id = match.group(1)
-            elif "發行商:" in text or "发行商:" in text:
-                a_tag = p_tag.select_one("a[href*='/label/']")
-                if a_tag:
-                    label_name = a_tag.text.strip()
-                    match = re.search(r'/label/([a-f0-9]+)', a_tag.get("href", ""))
-                    if match:
-                        label_id = match.group(1)
-            elif "系列:" in text:
-                a_tag = p_tag.select_one("a[href*='/series/']")
-                if a_tag:
-                    series_name = a_tag.text.strip()
-                    match = re.search(r'/series/([a-f0-9]+)', a_tag.get("href", ""))
-                    if match:
-                        series_id = match.group(1)
+        detail_text = soup.get_text()
 
-        for genre_span in soup.select("span.genre a[href*='/genre/']"):
-            gname = genre_span.text.strip()
-            match = re.search(r'/genre/([a-f0-9]+)', genre_span.get("href", ""))
-            if match:
+        match = re.search(r'发行时间[:：]\s*(\d{4}-\d{2}-\d{2})', detail_text)
+        if match:
+            release_date = match.group(1)
+
+        match = re.search(r'长度[:：]\s*(\d+)', detail_text)
+        if match:
+            movie_length = match.group(1)
+
+        # 类别
+        for a_tag in soup.select("a[href*='/genres/']"):
+            gname = a_tag.text.strip()
+            href = a_tag.get("href", "")
+            match = re.search(r'/genres/([a-zA-Z0-9]+)', href)
+            if match and gname:
                 genre_ids.append(match.group(1))
                 genre_names.append(gname)
 
-        for a_tag in soup.select("a.avatar-box[href*='/star/']"):
-            sname_tag = a_tag.select_one("span")
-            sname = sname_tag.text.strip() if sname_tag else a_tag.text.strip()
-            match = re.search(r'/star/([a-f0-9]+)', a_tag.get("href", ""))
-            if match:
+        # 演员
+        for a_tag in soup.select("a[href*='/actresses/']"):
+            sname = a_tag.text.strip()
+            href = a_tag.get("href", "")
+            match = re.search(r'/actresses/([a-zA-Z0-9]+)', href)
+            if match and sname:
                 star_ids.append(match.group(1))
                 star_names.append(sname)
 
@@ -342,9 +284,14 @@ class StarMoviesCrawler(BaseCrawler):
         genre_str = "".join([f"[{g}]" for g in genre_ids])
         star_str = "".join([f"[{s}]" for s in star_ids])
 
+        try:
+            code_10 = int(movie_id[:6], 16)
+        except ValueError:
+            code_10 = hash(movie_id) % 1000000
+
         return {
             "code_36": movie_id,
-            "code_10": int(movie_id[:6], 16),
+            "code_10": code_10,
             "censored_id": censored_id,
             "movie_title": title,
             "movie_pic_cover": cover,
@@ -367,165 +314,189 @@ class StarMoviesCrawler(BaseCrawler):
             "Star_names": star_names,
         }
 
-    async def crawl_actress(self, name: str, jp_names: list[str] = None, censored_ids: list[str] = None, max_movies: int = 50):
-        """爬取单个女优：详情 + 所有影片"""
+    async def crawl_actress(self, name: str, max_movies: int = 1000):
+        """爬取单个女优的所有影片"""
         self.log.append(f"\n{'='*50}")
-        self.log.append(f"[女优] 开始爬取: {name}")
+        self.log.append(f"[女优] 开始搜索: {name}")
 
-        # 1. 找到 star_id（用中文名+日文名搜索）
-        search_names = [name] + (jp_names or [])
-        star_ids = await self.search_star_multi(search_names)
-
-        # 如果名字搜索没找到，尝试通过番号找
-        if not star_ids and censored_ids:
-            for cid in censored_ids:
-                self.log.append(f"[女优] 名字搜索未找到，尝试番号: {cid}")
-                star_ids = await self.find_star_by_censored_id(cid)
-                if star_ids:
-                    break
-                await asyncio.sleep(1)
-
-        if not star_ids:
-            self.log.append(f"[女优] 未找到: {name}")
+        # 1. 搜索女优
+        movie_ids = await self.search_actress(name)
+        if not movie_ids:
+            self.log.append(f"[女优] 搜索无结果: {name}")
             return
 
-        self.log.append(f"[女优] 找到 {len(star_ids)} 个匹配的 star_id")
+        self.log.append(f"[女优] 搜索到 {len(movie_ids)} 部影片")
 
-        # 2. 爬取每个 star 的详情和影片
-        for star_id in star_ids:
-            # 爬取女优详情
-            star_data = await self.crawl_star(star_id)
-            if not star_data:
-                self.log.append(f"[女优] 详情爬取失败: {star_id}")
-                continue
+        # 2. 从第一个影片找到演员 ID
+        actress_id = None
+        for mid in movie_ids[:3]:
+            actress_id = await self.get_actress_id_from_movie(mid, name)
+            if actress_id:
+                break
+            await asyncio.sleep(0.5)
 
-            self.log.append(f"[女优] 找到: {star_data['star_name']} (id={star_id}, 搜索名:{name})")
+        if not actress_id:
+            self.log.append(f"[女优] 未找到演员 ID: {name}，仅爬取搜索结果")
+            # 直接爬搜索结果中的影片
+            await self._crawl_movies(movie_ids[:max_movies], name)
+            return
 
-            # 保存女优详情
+        self.log.append(f"[女优] 找到演员 ID: {actress_id}")
+
+        # 3. 访问演员页面获取完整影片列表
+        star_data, page_movie_ids = await self.crawl_actress_page(actress_id)
+        if star_data:
             try:
-                star = AvmooStar(**star_data)
-                self.db.merge(star)
+                self.db.merge(AvmooStar(**star_data))
                 self.db.commit()
-                self.log.append(f"[女优] 保存成功: {star_data['star_name']}（搜索名:{name}）| "
+                self.log.append(f"[女优] 保存成功: {star_data['star_name']} | "
                               f"生日:{star_data['star_birthday']} "
-                              f"罩杯:{star_data['star_cupsize']} "
                               f"身高:{star_data['star_height']} "
+                              f"罩杯:{star_data['star_cupsize']} "
                               f"影片:{star_data.get('file_num', 0)}")
             except Exception as e:
                 self.db.rollback()
                 self.log.append(f"[女优] 保存失败: {e}")
 
-            # 3. 爬取该女优的所有影片
-            movie_ids = await self.crawl_star_movies(star_id, max_movies)
-            self.log.append(f"[女优] {star_data['star_name']} 待爬取影片: {len(movie_ids)} 部")
+        # 合并搜索结果和演员页结果
+        all_movie_ids = list(set(movie_ids + page_movie_ids))
+        self.log.append(f"[女优] {name} 共 {len(all_movie_ids)} 部影片待爬取")
 
-            saved = 0
-            for movie_id in movie_ids:
-                movie_data = await self.crawl_movie(movie_id)
-                if not movie_data:
-                    continue
+        await self._crawl_movies(all_movie_ids[:max_movies], name)
 
-                try:
-                    # 保存关联信息
-                    if movie_data.get('Director'):
-                        self.db.merge(AvmooDirector(
-                            code_36=movie_data['Director'],
-                            code_10=int(movie_data['Director'][:6], 16),
-                            director_name=movie_data.get('Director_name', '')
-                        ))
-                    if movie_data.get('Studio'):
-                        self.db.merge(AvmooStudio(
-                            code_36=movie_data['Studio'],
-                            code_10=int(movie_data['Studio'][:6], 16),
-                            studio_name=movie_data.get('Studio_name', '')
-                        ))
-                    if movie_data.get('Label'):
-                        self.db.merge(AvmooLabel(
-                            code_36=movie_data['Label'],
-                            code_10=int(movie_data['Label'][:6], 16),
-                            label_name=movie_data.get('Label_name', '')
-                        ))
-                    if movie_data.get('Series'):
-                        self.db.merge(AvmooSeries(
-                            code_36=movie_data['Series'],
-                            code_10=int(movie_data['Series'][:6], 16),
-                            series_name=movie_data.get('Series_name', '')
-                        ))
+    async def _crawl_movies(self, movie_ids: list[str], actress_name: str):
+        """爬取影片列表"""
+        saved = 0
+        for movie_id in movie_ids:
+            # 跳过已存在
+            existing = self.db.query(AvmooMovie).filter(AvmooMovie.code_36 == movie_id).first()
+            if existing:
+                continue
 
-                    for i, gid in enumerate(movie_data.get('Genre_ids', [])):
-                        gname = movie_data.get('Genre_names', [''])[i] if i < len(movie_data.get('Genre_names', [])) else ''
-                        self.db.merge(AvmooGenre(genre_code=gid, genre_dsce=gname))
+            movie_data = await self.crawl_movie(movie_id)
+            if not movie_data:
+                continue
 
-                    # 保存其他演员
-                    for sid in movie_data.get('Star_ids', []):
-                        try:
-                            existing_star = self.db.query(AvmooStar).filter(AvmooStar.code_36 == sid).first()
-                            if not existing_star or not existing_star.star_name:
-                                sd = await self.crawl_star(sid)
-                                if sd:
-                                    self.db.merge(AvmooStar(**sd))
-                                await asyncio.sleep(0.3)
-                        except Exception:
-                            self.db.rollback()
-                            pass  # 忽略单个演员的保存错误
+            try:
+                if movie_data.get('Director'):
+                    self.db.merge(AvmooDirector(
+                        code_36=movie_data['Director'],
+                        code_10=hash(movie_data['Director']) % 1000000,
+                        director_name=movie_data.get('Director_name', '')
+                    ))
+                if movie_data.get('Studio'):
+                    self.db.merge(AvmooStudio(
+                        code_36=movie_data['Studio'],
+                        code_10=hash(movie_data['Studio']) % 1000000,
+                        studio_name=movie_data.get('Studio_name', '')
+                    ))
+                if movie_data.get('Label'):
+                    self.db.merge(AvmooLabel(
+                        code_36=movie_data['Label'],
+                        code_10=hash(movie_data['Label']) % 1000000,
+                        label_name=movie_data.get('Label_name', '')
+                    ))
+                if movie_data.get('Series'):
+                    self.db.merge(AvmooSeries(
+                        code_36=movie_data['Series'],
+                        code_10=hash(movie_data['Series']) % 1000000,
+                        series_name=movie_data.get('Series_name', '')
+                    ))
 
-                    # 保存影片
-                    clean_data = {k: v for k, v in movie_data.items()
-                                  if k not in ('Director_name', 'Studio_name', 'Label_name',
-                                               'Series_name', 'Genre_ids', 'Genre_names', 'Star_ids', 'Star_names')}
-                    self.db.merge(AvmooMovie(**clean_data))
-                    self.db.commit()
-                    saved += 1
+                for i, gid in enumerate(movie_data.get('Genre_ids', [])):
+                    gname = movie_data.get('Genre_names', [''])[i] if i < len(movie_data.get('Genre_names', [])) else ''
+                    self.db.merge(AvmooGenre(genre_code=gid, genre_dsce=gname))
 
-                except Exception as e:
-                    self.db.rollback()
-                    self.log.append(f"[ERROR] 保存影片失败 {movie_id}: {e}")
+                # 保存其他演员
+                for sid in movie_data.get('Star_ids', []):
+                    try:
+                        existing_star = self.db.query(AvmooStar).filter(AvmooStar.code_36 == sid).first()
+                        if not existing_star or not existing_star.star_name:
+                            sd = await self._crawl_star_quick(sid)
+                            if sd:
+                                self.db.merge(AvmooStar(**sd))
+                            await asyncio.sleep(0.3)
+                    except Exception:
+                        self.db.rollback()
 
-                await asyncio.sleep(0.5)
+                clean_data = {k: v for k, v in movie_data.items()
+                              if k not in ('Director_name', 'Studio_name', 'Label_name',
+                                           'Series_name', 'Genre_ids', 'Genre_names', 'Star_ids', 'Star_names')}
+                self.db.merge(AvmooMovie(**clean_data))
+                self.db.commit()
+                saved += 1
 
-            self.log.append(f"[女优] {star_data['star_name']} 完成，新增 {saved} 部影片")
+            except Exception as e:
+                self.db.rollback()
+                self.log.append(f"[ERROR] 保存影片失败 {movie_id}: {e}")
 
-    async def search_star_multi(self, names: list[str]) -> list[str]:
-        """用多个名字搜索，返回第一个找到的 star_id 列表"""
-        for name in names:
-            star_ids = await self.search_star_by_name(name)
-            if star_ids:
-                return star_ids
             await asyncio.sleep(0.5)
-        return []
 
-    async def run(self, max_movies_per_star: int = 50):
+        self.log.append(f"[女优] {actress_name} 完成，新增 {saved} 部影片")
+
+    async def _crawl_star_quick(self, star_id: str) -> dict | None:
+        """快速爬取演员基本信息"""
+        url = f"{self.base_url}actresses/{star_id}"
+        try:
+            html = await self.fetch(url)
+        except Exception:
+            return None
+
+        soup = BeautifulSoup(html, "lxml")
+        title_tag = soup.select_one("title")
+        name = ""
+        if title_tag:
+            match = re.search(r'^(.+?)\s*-\s*演员', title_tag.text.strip())
+            if match:
+                name = match.group(1).strip()
+        if not name:
+            return None
+
+        page_text = soup.get_text()
+        birthday = height = cupsize = ""
+        match = re.search(r'生日[:：]?\s*(\d{4}-\d{2}-\d{2})', page_text)
+        if match:
+            birthday = match.group(1)
+        match = re.search(r'身高[:：]?\s*(\d+)', page_text)
+        if match:
+            height = match.group(1)
+        match = re.search(r'罩杯[:：]?\s*([A-Z]+)', page_text)
+        if match:
+            cupsize = match.group(1)
+
+        return {
+            "code_36": star_id,
+            "code_10": hash(star_id) % 1000000,
+            "star_name": name,
+            "star_pic": "",
+            "star_birthday": birthday,
+            "star_age": 0,
+            "star_cupsize": cupsize,
+            "star_height": int(height) if height else 0,
+            "star_bust": 0,
+            "star_waist": 0,
+            "star_hip": 0,
+            "hometown": "",
+            "hobby": "",
+            "file_num": 0,
+        }
+
+    async def run(self, max_movies_per_star: int = 1000):
         """爬取所有指定女优"""
-        # 从文件中提取的女优列表：(中文名, [日文名搜索词], 已知番号)
         actresses = [
-            ("椎名空", ["椎名そら"], ["MUDR-052", "HND-755", "HND-489"]),
-            ("桐谷茉莉", ["桐谷まり"], []),
-            ("高桥圣子", ["高橋しょう子"], ["MIDE-828", "MIDE-465", "MIDE-678"]),
-            ("桃乃木香奈", ["桃乃木かな"], []),
-            ("樱空桃", ["桜空もも"], []),
-            ("麻美由真", ["麻美ゆま"], []),
-            ("糸井瑠花", ["糸井るか"], []),
-            ("百田光稀", ["百田光希"], ["MIDV-943"]),
-            ("小宵虎南", ["小宵こなん"], ["SSIS-816"]),
-            ("水卜樱", ["水卜さくら"], ["MIDA-123", "MIZD-432"]),
-            ("筱田优", ["篠田ゆう"], ["MIAA-129", "ZMAR-082", "JUQ-088"]),
-            ("山手梨爱", ["山手梨愛"], ["SSIS-724"]),
-            ("桃永纱里奈", ["桃永さりな"], ["PARATHD-4197"]),
-            ("小花暖", ["小花のん"], ["DAZD-230", "PPBD-265"]),
-            ("由衣阳菜", ["由衣ひな"], ["APAK-325"]),
-            ("濑户环奈", ["瀬戸環奈"], ["SONE-811-C"]),
-            ("三上悠亚", ["三上悠亜"], ["SSNI-703"]),
-            ("美园和花", ["美園和花"], ["NPJS-123", "MGNS-017", "ATID-646", "MKMP-597", "DASS-852"]),
-            ("七海那美", ["七海なみ"], ["FPRE-202"]),
+            "椎名そら", "桐谷まり", "高橋しょう子", "桃乃木かな",
+            "桜空もも", "麻美ゆま", "糸井るか", "百田光希",
+            "小宵こなん", "水卜さくら", "篠田ゆう", "山手梨愛",
+            "桃永さりな", "小花のん", "由衣ひな", "瀬戸環奈",
+            "三上悠亜", "美園和花", "七海なみ",
         ]
 
         self.log.append(f"[女优爬虫] 共 {len(actresses)} 位女优待爬取")
 
-        for name, jp_names, censored_ids in actresses:
-            await self.crawl_actress(name, jp_names, censored_ids, max_movies_per_star)
-            await asyncio.sleep(1)
+        for name in actresses:
+            await self.crawl_actress(name, max_movies_per_star)
+            await asyncio.sleep(2)
 
-        # 统计
         from app.models import AvmooMovie, AvmooStar
         total_movies = self.db.query(AvmooMovie).count()
         total_stars = self.db.query(AvmooStar).count()
