@@ -81,11 +81,13 @@ async def run_crawler(
     from app.crawlers.avmoo import AvmooCrawler
     from app.crawlers.javbus import JavbusCrawler
     from app.crawlers.javlib import JavlibCrawler
+    from app.crawlers.priority import PriorityCrawler
 
     crawler_map = {
         "avmoo": AvmooCrawler,
         "javbus": JavbusCrawler,
         "javlib": JavlibCrawler,
+        "priority_all": PriorityCrawler,
     }
 
     if type not in crawler_map:

@@ -21,6 +21,19 @@ class StarMoviesCrawler(BaseCrawler):
         self._browser = None
         self._context = None
 
+    def _movie_limit(self, max_movies: int | None) -> int | None:
+        """None/0/negative means crawl every discovered movie."""
+        if max_movies is None or max_movies <= 0:
+            return None
+        return max_movies
+
+    def _limited_movies(self, movie_ids: list[str], max_movies: int | None) -> list[str]:
+        limit = self._movie_limit(max_movies)
+        return movie_ids if limit is None else movie_ids[:limit]
+
+    def _extract_movie_ids(self, html: str) -> list[str]:
+        return list(set(re.findall(r'/cn/movies/([a-zA-Z0-9]+)', html or "")))
+
     async def _ensure_browser(self):
         """确保 Playwright 浏览器已启动（复用会话）"""
         if self._browser and self._browser.is_connected():
@@ -47,7 +60,11 @@ class StarMoviesCrawler(BaseCrawler):
                 await self._ensure_browser()
                 page = await self._context.new_page()
                 try:
-                    await page.goto(url, wait_until="networkidle", timeout=60000)
+                    await page.goto(url, wait_until="domcontentloaded", timeout=30000)
+                    try:
+                        await page.wait_for_load_state("networkidle", timeout=5000)
+                    except Exception:
+                        pass
                     html = await page.content()
                     return html
                 finally:
@@ -98,13 +115,7 @@ class StarMoviesCrawler(BaseCrawler):
             return []
 
         soup = BeautifulSoup(html, "lxml")
-        movie_ids = []
-        for a in soup.select('a[href*="/cn/movies/"]'):
-            href = a.get("href", "")
-            match = re.search(r'/cn/movies/([a-zA-Z0-9]+)', href)
-            if match:
-                movie_ids.append(match.group(1))
-        return list(set(movie_ids))
+        return self._extract_movie_ids(str(soup))
 
     async def get_actress_id_from_movie(self, movie_id: str, actress_name: str) -> str | None:
         """从影片详情页找到演员的新 ID"""
@@ -195,13 +206,7 @@ class StarMoviesCrawler(BaseCrawler):
             pic = avatar.get("src", "") or pic
 
         # 影片列表
-        movie_ids = []
-        for a in soup.select('a[href*="/cn/movies/"]'):
-            href = a.get("href", "")
-            match = re.search(r'/cn/movies/([a-zA-Z0-9]+)', href)
-            if match:
-                movie_ids.append(match.group(1))
-        movie_ids = list(set(movie_ids))
+        movie_ids = self._extract_movie_ids(str(soup))
 
         star_data = {
             "code_36": actress_id,
@@ -221,6 +226,37 @@ class StarMoviesCrawler(BaseCrawler):
         }
 
         return star_data, movie_ids
+
+    async def crawl_actress_all_pages(self, actress_id: str) -> tuple[dict | None, list[str]]:
+        """访问演员所有分页，返回 (演员详情, 全部影片ID列表)。"""
+        star_data, first_page_movie_ids = await self.crawl_actress_page(actress_id)
+        all_movie_ids = set(first_page_movie_ids)
+        page = 2
+        no_new_streak = 0
+
+        while no_new_streak < 2:
+            url = f"{self.base_url}actresses/{actress_id}?page={page}"
+            try:
+                html = await self.fetch(url)
+            except Exception as e:
+                self.log.append(f"[演员页] {actress_id} 第 {page} 页失败: {e}")
+                no_new_streak += 1
+                page += 1
+                continue
+
+            page_movie_ids = set(self._extract_movie_ids(html))
+            new_ids = page_movie_ids - all_movie_ids
+            if not new_ids:
+                no_new_streak += 1
+            else:
+                no_new_streak = 0
+                all_movie_ids.update(new_ids)
+                self.log.append(f"[演员页] {actress_id} 第 {page} 页新增 {len(new_ids)} 部")
+
+            page += 1
+            await asyncio.sleep(0.5)
+
+        return star_data, sorted(all_movie_ids)
 
     async def crawl_movie(self, movie_id: str) -> dict | None:
         """爬取单部影片详情"""
@@ -335,7 +371,7 @@ class StarMoviesCrawler(BaseCrawler):
             "Star_names": star_names,
         }
 
-    async def crawl_actress(self, name: str, max_movies: int = 1000):
+    async def crawl_actress(self, name: str, max_movies: int | None = None) -> list[str]:
         """爬取单个女优的所有影片"""
         self.log.append(f"\n{'='*50}")
         self.log.append(f"[女优] 开始搜索: {name}")
@@ -344,7 +380,7 @@ class StarMoviesCrawler(BaseCrawler):
         movie_ids = await self.search_actress(name)
         if not movie_ids:
             self.log.append(f"[女优] 搜索无结果: {name}")
-            return
+            return []
 
         self.log.append(f"[女优] 搜索到 {len(movie_ids)} 部影片")
 
@@ -359,13 +395,14 @@ class StarMoviesCrawler(BaseCrawler):
         if not actress_id:
             self.log.append(f"[女优] 未找到演员 ID: {name}，仅爬取搜索结果")
             # 直接爬搜索结果中的影片
-            await self._crawl_movies(movie_ids[:max_movies], name)
-            return
+            selected = self._limited_movies(movie_ids, max_movies)
+            await self._crawl_movies(selected, name)
+            return selected
 
         self.log.append(f"[女优] 找到演员 ID: {actress_id}")
 
         # 3. 访问演员页面获取完整影片列表
-        star_data, page_movie_ids = await self.crawl_actress_page(actress_id)
+        star_data, page_movie_ids = await self.crawl_actress_all_pages(actress_id)
         if star_data:
             try:
                 self.db.merge(AvmooStar(**star_data))
@@ -383,9 +420,65 @@ class StarMoviesCrawler(BaseCrawler):
         all_movie_ids = list(set(movie_ids + page_movie_ids))
         self.log.append(f"[女优] {name} 共 {len(all_movie_ids)} 部影片待爬取")
 
-        await self._crawl_movies(all_movie_ids[:max_movies], name)
+        selected = self._limited_movies(all_movie_ids, max_movies)
+        await self._crawl_movies(selected, name)
+        return selected
 
-    async def _crawl_movies(self, movie_ids: list[str], actress_name: str):
+    async def _save_movie_data(self, movie_data: dict) -> bool:
+        """保存 AVMOO 影片及其关联基础数据。"""
+        try:
+            if movie_data.get('Director'):
+                self.db.merge(AvmooDirector(
+                    code_36=movie_data['Director'],
+                    code_10=hash(movie_data['Director']) % 1000000,
+                    director_name=movie_data.get('Director_name', '')
+                ))
+            if movie_data.get('Studio'):
+                self.db.merge(AvmooStudio(
+                    code_36=movie_data['Studio'],
+                    code_10=hash(movie_data['Studio']) % 1000000,
+                    studio_name=movie_data.get('Studio_name', '')
+                ))
+            if movie_data.get('Label'):
+                self.db.merge(AvmooLabel(
+                    code_36=movie_data['Label'],
+                    code_10=hash(movie_data['Label']) % 1000000,
+                    label_name=movie_data.get('Label_name', '')
+                ))
+            if movie_data.get('Series'):
+                self.db.merge(AvmooSeries(
+                    code_36=movie_data['Series'],
+                    code_10=hash(movie_data['Series']) % 1000000,
+                    series_name=movie_data.get('Series_name', '')
+                ))
+
+            for i, gid in enumerate(movie_data.get('Genre_ids', [])):
+                gname = movie_data.get('Genre_names', [''])[i] if i < len(movie_data.get('Genre_names', [])) else ''
+                self.db.merge(AvmooGenre(genre_code=gid, genre_dsce=gname))
+
+            for sid in movie_data.get('Star_ids', []):
+                try:
+                    existing_star = self.db.query(AvmooStar).filter(AvmooStar.code_36 == sid).first()
+                    if not existing_star or not existing_star.star_name:
+                        sd = await self._crawl_star_quick(sid)
+                        if sd:
+                            self.db.merge(AvmooStar(**sd))
+                        await asyncio.sleep(0.3)
+                except Exception:
+                    self.db.rollback()
+
+            clean_data = {k: v for k, v in movie_data.items()
+                          if k not in ('Director_name', 'Studio_name', 'Label_name',
+                                       'Series_name', 'Genre_ids', 'Genre_names', 'Star_ids', 'Star_names')}
+            self.db.merge(AvmooMovie(**clean_data))
+            self.db.commit()
+            return True
+        except Exception as e:
+            self.db.rollback()
+            self.log.append(f"[ERROR] 保存影片失败 {movie_data.get('code_36', '?')}: {e}")
+            return False
+
+    async def _crawl_movies(self, movie_ids: list[str], actress_name: str) -> int:
         """爬取影片列表"""
         saved = 0
         for movie_id in movie_ids:
@@ -398,62 +491,126 @@ class StarMoviesCrawler(BaseCrawler):
             if not movie_data:
                 continue
 
-            try:
-                if movie_data.get('Director'):
-                    self.db.merge(AvmooDirector(
-                        code_36=movie_data['Director'],
-                        code_10=hash(movie_data['Director']) % 1000000,
-                        director_name=movie_data.get('Director_name', '')
-                    ))
-                if movie_data.get('Studio'):
-                    self.db.merge(AvmooStudio(
-                        code_36=movie_data['Studio'],
-                        code_10=hash(movie_data['Studio']) % 1000000,
-                        studio_name=movie_data.get('Studio_name', '')
-                    ))
-                if movie_data.get('Label'):
-                    self.db.merge(AvmooLabel(
-                        code_36=movie_data['Label'],
-                        code_10=hash(movie_data['Label']) % 1000000,
-                        label_name=movie_data.get('Label_name', '')
-                    ))
-                if movie_data.get('Series'):
-                    self.db.merge(AvmooSeries(
-                        code_36=movie_data['Series'],
-                        code_10=hash(movie_data['Series']) % 1000000,
-                        series_name=movie_data.get('Series_name', '')
-                    ))
-
-                for i, gid in enumerate(movie_data.get('Genre_ids', [])):
-                    gname = movie_data.get('Genre_names', [''])[i] if i < len(movie_data.get('Genre_names', [])) else ''
-                    self.db.merge(AvmooGenre(genre_code=gid, genre_dsce=gname))
-
-                # 保存其他演员
-                for sid in movie_data.get('Star_ids', []):
-                    try:
-                        existing_star = self.db.query(AvmooStar).filter(AvmooStar.code_36 == sid).first()
-                        if not existing_star or not existing_star.star_name:
-                            sd = await self._crawl_star_quick(sid)
-                            if sd:
-                                self.db.merge(AvmooStar(**sd))
-                            await asyncio.sleep(0.3)
-                    except Exception:
-                        self.db.rollback()
-
-                clean_data = {k: v for k, v in movie_data.items()
-                              if k not in ('Director_name', 'Studio_name', 'Label_name',
-                                           'Series_name', 'Genre_ids', 'Genre_names', 'Star_ids', 'Star_names')}
-                self.db.merge(AvmooMovie(**clean_data))
-                self.db.commit()
+            if await self._save_movie_data(movie_data):
                 saved += 1
-
-            except Exception as e:
-                self.db.rollback()
-                self.log.append(f"[ERROR] 保存影片失败 {movie_id}: {e}")
+                self.log.append(f"[movie] saved {movie_id} ({saved}/{len(movie_ids)})")
 
             await asyncio.sleep(0.5)
 
         self.log.append(f"[女优] {actress_name} 完成，新增 {saved} 部影片")
+        return saved
+
+    def get_favorite_star_names(self) -> list[str]:
+        """从收藏女优、收藏影片、高分影片中提取演员名称。"""
+        star_names = set()
+        movies = self.db.query(AvmooMovie).filter(AvmooMovie.favorite == 10).all()
+        for movie in movies:
+            if not movie.JAV_Idols:
+                continue
+            star_codes = [s.strip("[]") for s in movie.JAV_Idols.split("][") if s.strip("[]")]
+            for sid in star_codes:
+                star = self.db.query(AvmooStar).filter(AvmooStar.code_36 == sid).first()
+                if star and star.star_name:
+                    star_names.add(star.star_name)
+        return sorted(star_names)
+    async def crawl_favorite_stars(self, max_movies_per_star: int | None = None) -> list[str]:
+        star_names = self.get_favorite_star_names()
+        if not star_names:
+            self.log.append("[favorite=10 actors] No actors found from favorite=10 movies")
+            return []
+            self.log.append("[收藏女优] 没有找到 favorite 演员或收藏影片演员")
+            return []
+
+        self.log.append(f"[收藏女优] 找到 {len(star_names)} 位，开始爬取全部影片")
+        for name in star_names:
+            self.log.append(f"  - {name}")
+
+        movie_ids = set()
+        for name in star_names:
+            ids = await self.crawl_actress(name, max_movies=max_movies_per_star)
+            movie_ids.update(ids)
+            await asyncio.sleep(2)
+        return sorted(movie_ids)
+
+    async def crawl_genre_movies(
+        self,
+        genre_ids: list[str],
+        max_pages: int | None = None,
+        max_movies: int | None = None,
+        stop_after_empty_pages: int = 3,
+    ) -> list[str]:
+        """按 AVMOO 类型页从第一页向后爬取，默认直到连续空页停止。"""
+        all_movie_ids = set()
+        total_saved = 0
+        movie_limit = self._movie_limit(max_movies)
+
+        for genre_id in genre_ids:
+            self.log.append(f"[类型] 开始爬取 {genre_id}")
+            page = 1
+            empty_streak = 0
+
+            while True:
+                if max_pages and page > max_pages:
+                    break
+                if movie_limit is not None and len(all_movie_ids) >= movie_limit:
+                    break
+
+                url = f"{self.base_url}genres/{genre_id}?page={page}"
+                try:
+                    html = await self.fetch(url)
+                except Exception as e:
+                    self.log.append(f"[类型] {genre_id} 第 {page} 页失败: {e}")
+                    empty_streak += 1
+                    if empty_streak >= stop_after_empty_pages:
+                        break
+                    page += 1
+                    continue
+
+                movie_ids = self._extract_movie_ids(html)
+                if not movie_ids:
+                    empty_streak += 1
+                    self.log.append(f"[类型] {genre_id} 第 {page} 页无影片 ({empty_streak}/{stop_after_empty_pages})")
+                    if empty_streak >= stop_after_empty_pages:
+                        break
+                    page += 1
+                    continue
+
+                new_ids = set(movie_ids) - all_movie_ids
+                if not new_ids:
+                    empty_streak += 1
+                    self.log.append(
+                        f"[genre] {genre_id} page {page} has no new movie ids "
+                        f"({empty_streak}/{stop_after_empty_pages})"
+                    )
+                    if empty_streak >= stop_after_empty_pages:
+                        break
+                    page += 1
+                    await asyncio.sleep(1)
+                    continue
+
+                empty_streak = 0
+                saved = 0
+                for movie_id in movie_ids:
+                    if movie_limit is not None and len(all_movie_ids) >= movie_limit:
+                        break
+                    all_movie_ids.add(movie_id)
+                    existing = self.db.query(AvmooMovie).filter(AvmooMovie.code_36 == movie_id).first()
+                    if existing:
+                        continue
+                    movie_data = await self.crawl_movie(movie_id)
+                    if not movie_data:
+                        continue
+                    if await self._save_movie_data(movie_data):
+                        saved += 1
+                    await asyncio.sleep(0.5)
+
+                total_saved += saved
+                self.log.append(f"[类型] {genre_id} 第 {page} 页发现 {len(movie_ids)} 部，新增 {saved} 部")
+                page += 1
+                await asyncio.sleep(1)
+
+        self.log.append(f"[类型] 完成，目标影片 {len(all_movie_ids)} 部，新增 {total_saved} 部")
+        return sorted(all_movie_ids)
 
     async def _crawl_star_quick(self, star_id: str) -> dict | None:
         """快速爬取演员基本信息"""

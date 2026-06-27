@@ -355,6 +355,7 @@ class JavbusCrawler(BaseCrawler):
         ).first() if existing and existing.gid else None
 
         if existing and existing_magnet:
+            self._sync_movie_flags(censored_id)
             return None  # 已有完整数据
 
         movie_data = await self.crawl_movie(censored_id)
@@ -400,7 +401,7 @@ class JavbusCrawler(BaseCrawler):
         self.db.commit()
 
         # 同步 HD/字幕标记到影片表
-        if new_magnets > 0 and censored_id:
+        if censored_id:
             self._sync_movie_flags(censored_id)
 
         movie_data["_new_magnets"] = new_magnets
@@ -411,19 +412,28 @@ class JavbusCrawler(BaseCrawler):
         movie = self.db.query(AvmooMovie).filter(AvmooMovie.censored_id == censored_id).first()
         if not movie:
             return
-        has_hd = self.db.query(JavbusMagnet).filter(
-            JavbusMagnet.censored_id == censored_id, JavbusMagnet.have_hd == 1
-        ).first()
-        has_sub = self.db.query(JavbusMagnet).filter(
-            JavbusMagnet.censored_id == censored_id, JavbusMagnet.have_sub == 1
-        ).first()
+        magnets = self.db.query(JavbusMagnet).filter(JavbusMagnet.censored_id == censored_id).all()
+        if not magnets:
+            javbus_movie = self.db.query(JavbusMovie).filter(JavbusMovie.censored_id == censored_id).first()
+            if javbus_movie and javbus_movie.gid:
+                magnets = self.db.query(JavbusMagnet).filter(JavbusMagnet.gid == javbus_movie.gid).all()
+        has_hd = any(m.have_hd for m in magnets)
+        has_sub = any(m.have_sub for m in magnets)
         changed = False
+        if magnets and not movie.have_mg:
+            movie.have_mg = 1
+            changed = True
         if has_hd and not movie.have_hd:
             movie.have_hd = 1
             changed = True
         if has_sub and not movie.have_sub:
             movie.have_sub = 1
             changed = True
+        if magnets and not movie.magnet_date:
+            dates = sorted([m.magnet_date for m in magnets if m.magnet_date], reverse=True)
+            if dates:
+                movie.magnet_date = dates[0]
+                changed = True
         if changed:
             self.db.commit()
 
@@ -474,11 +484,14 @@ class JavbusCrawler(BaseCrawler):
         self.log.append(f"[JavBus] 完成，共处理 {count} 部影片")
         return self.log
 
-    async def run_for_avmoo(self, max_count: int = 10):
+    async def run_for_avmoo(self, max_count: int = 10, code_36_list: list[str] | None = None):
         """根据 AVMOO 已有影片的番号，去 JavBus 爬取对应的磁力链接"""
         from app.models import AvmooMovie
 
-        self.log.append(f"[JavBus] 根据 AVMOO 影片爬取磁力，最大 {max_count} 条")
+        if max_count and max_count > 0:
+            self.log.append(f"[JavBus] 根据 AVMOO 影片爬取磁力，最大 {max_count} 条")
+        else:
+            self.log.append("[JavBus] 根据 AVMOO 影片爬取磁力，无数量上限")
 
         working_domain = await self.find_working_domain()
         if working_domain != self.host:
@@ -486,10 +499,13 @@ class JavbusCrawler(BaseCrawler):
             self.base_url = f"https://{self.host}/"
 
         # 获取已有 AVMOO 影片的番号列表
-        avmoo_movies = self.db.query(AvmooMovie).filter(
+        query = self.db.query(AvmooMovie).filter(
             AvmooMovie.censored_id.isnot(None),
             AvmooMovie.censored_id != ""
-        ).all()
+        )
+        if code_36_list:
+            query = query.filter(AvmooMovie.code_36.in_(code_36_list))
+        avmoo_movies = query.all()
 
         # 过滤掉已有磁力的
         todo = []
@@ -503,35 +519,24 @@ class JavbusCrawler(BaseCrawler):
 
         self.log.append(f"[JavBus] AVMOO 共 {len(avmoo_movies)} 部，待爬取 {len(todo)} 部")
 
+        limit = len(todo) if not max_count or max_count <= 0 else min(len(todo), max_count)
         count = 0
-        semaphore = asyncio.Semaphore(2)  # 并发 2 个（避免 429）
-
-        async def process_one(m):
-            async with semaphore:
-                try:
-                    movie_data = await self._crawl_single(m.censored_id, avmoo_code_36=m.code_36)
-                    if movie_data:
-                        new_mags = movie_data.get("_new_magnets", 0)
-                        self.log.append(
-                            f"[JavBus] {m.censored_id} - "
-                            f"{movie_data.get('movie_title', '?')[:30]} | 磁力:{new_mags}条"
-                        )
-                        return True
-                    else:
-                        self.log.append(f"[JavBus] 跳过: {m.censored_id}")
-                except Exception as e:
-                    self.db.rollback()
-                    self.log.append(f"[JavBus] 错误 {m.censored_id}: {e}")
-                return False
-
-        # 分批并发处理
-        batch_size = 10
-        for i in range(0, min(len(todo), max_count), batch_size):
-            batch = todo[i:i+batch_size]
-            results = await asyncio.gather(*[process_one(m) for m in batch])
-            count += sum(results)
-            self.log.append(f"[JavBus] 进度: {count}/{min(len(todo), max_count)}")
-            await asyncio.sleep(3)  # 批次间休息，避免 429
+        for idx, m in enumerate(todo[:limit], start=1):
+            try:
+                movie_data = await self._crawl_single(m.censored_id, avmoo_code_36=m.code_36)
+                if movie_data:
+                    count += 1
+                    new_mags = movie_data.get("_new_magnets", 0)
+                    self.log.append(
+                        f"[JavBus] {idx}/{limit} {m.censored_id} - "
+                        f"{movie_data.get('movie_title', '?')[:30]} | 磁力:{new_mags}条"
+                    )
+                else:
+                    self.log.append(f"[JavBus] {idx}/{limit} 跳过: {m.censored_id}")
+            except Exception as e:
+                self.db.rollback()
+                self.log.append(f"[JavBus] 错误 {m.censored_id}: {e}")
+            await asyncio.sleep(1)
 
         self.log.append(f"[JavBus] 完成，共处理 {count} 部影片")
         return self.log

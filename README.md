@@ -126,14 +126,24 @@ docker exec avbook-python-app-1 python -m app.crawlers.cli javbus_avmoo --max 20
 #### 爬取指定女优的全部作品
 
 ```bash
-# 爬取所有收藏女优的全部影片（从收藏夹和高分影片中提取演员）
-docker exec avbook-python-app-1 python -m app.crawlers.cli fav_stars --max 1000
+# 爬取所有 favorite 演员、收藏夹影片演员、高分影片演员的全部影片
+# --max 0 表示不设上限
+docker exec avbook-python-app-1 python -m app.crawlers.cli fav_stars --max 0
 
 # 爬完后补磁力
-docker exec avbook-python-app-1 python -m app.crawlers.cli javbus_avmoo --max 5000
+docker exec avbook-python-app-1 python -m app.crawlers.cli javbus_avmoo --max 0
 ```
 
-> `fav_stars` 会自动从收藏夹和评分≥6的影片中提取演员名单，通过名字搜索 AVMOO 爬取全部作品。
+> `fav_stars` 会自动从女优表 `favorite>0`、收藏夹影片、评分≥6 的影片中提取演员名单，通过名字搜索 AVMOO 并翻页爬取全部作品。
+
+#### 一键爬取重点全集
+
+```bash
+# 爬取女上位类型全部影片 + favorite 演员全部影片，并为这些影片补 JavBus 磁力
+docker exec avbook-python-app-1 python -m app.crawlers.cli priority_all --max 0
+```
+
+> 女上位类型默认使用 `8cb503f3126ac8dd,qmnrjgn`，如需调整可在 `.env` 里设置 `AVBOOK_FEMALE_ON_TOP_GENRE_IDS`。
 
 #### 爬取 JAVLibrary 评分
 
@@ -175,6 +185,7 @@ docker exec avbook-python-mysql-1 bash -c "mysqldump -uroot -pavbook123 --defaul
 | `javbus` | JavBus 首页 | 最新影片（翻页） | 影片+磁力（不关联AVMOO） |
 | `fav_stars` | AVMOO | 收藏女优的全部影片 | 影片+女优详情 |
 | `genre_movies` | AVMOO 类型页 | 指定类型所有影片 | 影片+详情 |
+| `priority_all` | AVMOO + JavBus | 女上位 + favorite 演员全部影片 | 影片+对应磁力 |
 | `javlib` | JAVLibrary | 最新影片 | 评分+社区统计 |
 | `cleanup` | 数据库 | 不完整记录 | 删除无效数据 |
 
