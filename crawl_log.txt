@@ -1,0 +1,144 @@
+============================================================
+AVBook AVMOO 爬虫+备份 - 2026-06-13 16:30:06.750397
+============================================================
+
+爬取前: AVMOO 影片 11085
+
+==================================================
+开始运行爬虫: avmoo (max=50)
+==================================================
+[AVMOO] 开始爬取，最大 50 条
+[AVMOO] 第 1 页发现 30 部影片
+[AVMOO] 跳过（无演员）: FKBD-025
+[AVMOO] 跳过已存在: 0f76a37cf0f630e2
+[AVMOO] 跳过已存在: d4a3184ba0618385
+[AVMOO] 跳过已存在: 060e286890e06585
+[AVMOO] 跳过（无演员）: TLDC-050
+[AVMOO] 跳过（无演员）: DOKS-672
+[AVMOO] 跳过已存在: 972e2b0498036394
+[AVMOO] 跳过已存在: 54b03ca3a317a996
+[AVMOO] 跳过（无演员）: AIAV-047
+[AVMOO] 跳过（无演员）: TOTTE-321
+[AVMOO] 跳过（无演员）: TLDC-051
+[AVMOO] 跳过已存在: 863e01f2d301e138
+[AVMOO] 跳过（无演员）: CD-2600002
+[AVMOO] 跳过（无演员）: KING-327
+[AVMOO] 跳过已存在: 82d71f2c0b312f19
+[AVMOO] 跳过（无演员）: KING-328
+[AVMOO] 跳过（无演员）: TOTTE-322
+[AVMOO] 跳过（无演员）: HAME-077
+[AVMOO] 跳过（无演员）: MGR-2603
+[AVMOO] 跳过（无演员）: KING-326
+[AVMOO] 跳过（无演员）: HAME-078
+[AVMOO] 跳过已存在: b5c40863c16af948
+[AVMOO] 跳过（无演员）: HAME-076
+[AVMOO] 跳过已存在: f3b0caba8706343c
+[AVMOO] 跳过已存在: b9a477bafe4b0268
+[AVMOO] 跳过已存在: 312794cc65a59c18
+[AVMOO] 跳过（无演员）: TOTTE-323
+[AVMOO] 第 2 页发现 30 部影片
+[AVMOO] 跳过已存在: a690ca1191f1a6a5
+[AVMOO] 跳过已存在: 25565d5e8d91b84d
+[AVMOO] 跳过已存在: e3ec98d061412bbc
+[AVMOO] 跳过已存在: 2937af66159cd740
+[AVMOO] 跳过已存在: 22c3a84a16ace01f
+[AVMOO] 跳过已存在: b6181620210f7892
+[AVMOO] 跳过已存在: d38b1c75cdd70d5d
+[AVMOO] 跳过已存在: 578f925d0877dd78
+[AVMOO] 跳过已存在: 1c7818d9ba34e6ef
+[AVMOO] 跳过已存在: 53515689faf7b88d
+[AVMOO] 跳过已存在: 4bd376e407ffd719
+[AVMOO] 跳过已存在: 935da7aa59a18124
+[AVMOO] 跳过已存在: c928db3d60a009f1
+[AVMOO] 跳过已存在: 02614c3a7054ba2b
+[AVMOO] 跳过已存在: ca05ef6dda07e9aa
+[AVMOO] 跳过已存在: cd51ce884f4c098e
+[AVMOO] 跳过已存在: 35b37367750db526
+[AVMOO] 跳过已存在: c4b7e4a8f653e7be
+[AVMOO] 跳过已存在: 5394142f3a2aac5e
+[AVMOO] 跳过已存在: 54cb41c2db1e96ae
+[AVMOO] 跳过已存在: 82f9e5baf02d5e15
+[AVMOO] 跳过已存在: 80d0ad86203b35ca
+[AVMOO] 跳过已存在: 12f784db774e3123
+[AVMOO] 跳过（无演员）: DROP-137
+[AVMOO] 跳过已存在: f6ac44b309760caf
+[AVMOO] 第 3 页发现 30 部影片
+[AVMOO] 跳过（无演员）: CLUB-916
+[AVMOO] 跳过已存在: 7aff20d8e9afcafc
+[AVMOO] 跳过已存在: 594896851e97a6e2
+[AVMOO] 跳过已存在: 373d4cb29e634d9a
+[AVMOO] 跳过已存在: 850e9e4c93c9e660
+[AVMOO] 跳过（无演员）: DVMM-387
+[AVMOO] 跳过已存在: 4cb7b2b9a6a7931a
+[AVMOO] 跳过（无演员）: CLUB-912
+[AVMOO] 跳过已存在: 4713112f4c47b3a9
+[AVMOO] 跳过已存在: c4d76d11a9302146
+[AVMOO] 跳过已存在: 3d135113a4ba0c03
+[AVMOO] 跳过已存在: 9caa2ed85cc80578
+[AVMOO] 跳过（无演员）: GOJU-315
+[AVMOO] 跳过已存在: 28ebf1c23aedd37a
+[AVMOO] 跳过（无演员）: DVMM-388
+[AVMOO] 跳过已存在: b0c6d7c1a16a8a27
+[AVMOO] 跳过（无演员）: CLUB-914
+[AVMOO] 跳过已存在: 36d2b58386ff58da
+[AVMOO] 跳过已存在: 9dbf3491102c41ab
+[AVMOO] 跳过已存在: 056a7bcdbd542cc3
+[AVMOO] 跳过（无演员）: CLUB-907
+[AVMOO] 跳过（无演员）: CLUB-923
+[AVMOO] 跳过已存在: 24ccdc942680f889
+[AVMOO] 跳过（无演员）: DVMM-386
+[AVMOO] 跳过已存在: 77f187a0fe55a0ed
+[AVMOO] 跳过已存在: 1350bbb873f8785b
+[AVMOO] 跳过（无演员）: DVEH-085
+[AVMOO] 跳过已存在: 16c4b0500c46e0f5
+[AVMOO] 跳过（无演员）: CLUB-921
+[AVMOO] 第 4 页发现 30 部影片
+[AVMOO] 跳过已存在: 48c60a0e1e9b7166
+[AVMOO] 跳过（无演员）: EXTC-051
+[AVMOO] 跳过（无演员）: EXTC-052
+[AVMOO] 跳过（无演员）: UBF-013
+[AVMOO] 跳过（无演员）: EXTC-054
+[AVMOO] 跳过已存在: 3e19d04627d8fb4f
+[AVMOO] 跳过已存在: 5ada7205c1010d23
+[AVMOO] 跳过已存在: d7789df3804bf5df
+[AVMOO] 跳过（无演员）: ORECS-561
+[AVMOO] 跳过（无演员）: MILF-090
+[AVMOO] 跳过（无演员）: KRS-309
+[AVMOO] 跳过已存在: c406621dcd5c76c4
+[AVMOO] FlareSolverr 请求失败: 
+[ERROR] https://avmoo.shop/cn/movie/1d9461b481f2cf80: FlareSolverr failed
+[AVMOO] 跳过已存在: 4f6b436a1320c3ad
+[AVMOO] FlareSolverr 请求失败: [Errno 5] Input/output error
+[ERROR] https://avmoo.shop/cn/movie/d24edb2a572c9da3: FlareSolverr failed
+[AVMOO] FlareSolverr 请求失败: [Errno 5] Input/output error
+[ERROR] https://avmoo.shop/cn/movie/1cb6fce75cb55540: FlareSolverr failed
+[AVMOO] FlareSolverr 请求失败: [Errno 5] Input/output error
+[ERROR] https://avmoo.shop/cn/movie/f3b3d18aa4f77840: FlareSolverr failed
+[AVMOO] FlareSolverr 请求失败: [Errno 5] Input/output error
+[ERROR] https://avmoo.shop/cn/movie/8fdc917c7d50da95: FlareSolverr failed
+[AVMOO] 跳过已存在: c788ab907b174304
+[AVMOO] 跳过已存在: 5edaccff1cda10bc
+[AVMOO] 跳过已存在: 6cc245a8d604e2f9
+[AVMOO] 跳过已存在: 1bcf7ae2bf88baa4
+[AVMOO] 跳过已存在: 1a2b56b3acedf8b4
+[AVMOO] 跳过已存在: d9974973f0a230f4
+[AVMOO] 跳过已存在: 856e5ebc5fe958bb
+[AVMOO] FlareSolverr 请求失败: [Errno 5] Input/output error
+[ERROR] https://avmoo.shop/cn/movie/a9067748ec92dead: FlareSolverr failed
+[AVMOO] 跳过已存在: 9b89b1f91ee06ecb
+[AVMOO] FlareSolverr 请求失败: [Errno 5] Input/output error
+[ERROR] https://avmoo.shop/cn/movie/feda3aa6348ed094: FlareSolverr failed
+[AVMOO] 跳过已存在: cab28f4bc9da74ca
+[AVMOO] FlareSolverr 请求失败: [Errno 5] Input/output error
+[ERROR] list page 5: FlareSolverr failed
+[AVMOO] 第 5 页没有影片，停止
+[AVMOO] 完成，共爬取 0 条
+
+爬取后: AVMOO 影片 0
+新增: -11085 部
+
+✗ 无新数据，跳过备份
+
+============================================================
+任务完成!
+============================================================

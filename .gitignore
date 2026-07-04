@@ -10,4 +10,23 @@ dist/
 build/
 .idea/
 .vscode/
+
+# Local database data and dumps
 mysql_data/
+*.sql
+!avbook.sql
+!init.sql
+!init_data.sql
+*.sql.gz
+*.dump
+*.bak
+*.backup
+*.db
+*.sqlite
+*.sqlite3
+*.ibd
+*.frm
+*.MYD
+*.MYI
+*.err
+*.pid

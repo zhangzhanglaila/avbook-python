@@ -15,15 +15,23 @@ class JavbusCrawler(BaseCrawler):
         # 绕过年龄验证
         self.headers["Cookie"] = "existmag=all"
 
+    def _emit(self, message: str):
+        self.log.append(message)
+        print(message, flush=True)
+
     async def fetch_with_playwright(self, url: str) -> str:
         """使用 Playwright 绕过 Cloudflare 验证"""
-        from playwright.async_api import async_playwright
+        from playwright.async_api import async_playwright, TimeoutError as PlaywrightTimeoutError
         async with async_playwright() as p:
-            browser = await p.chromium.launch(headless=True)
+            launch_kwargs = {"headless": True}
+            if self.proxy:
+                launch_kwargs["proxy"] = {"server": self.proxy}
+            browser = await p.chromium.launch(**launch_kwargs)
             try:
                 context = await browser.new_context(
                     user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
                     locale="zh-CN",
+                    ignore_https_errors=True,
                 )
                 # 设置 cookie 绕过年龄验证
                 await context.add_cookies([{
@@ -33,7 +41,12 @@ class JavbusCrawler(BaseCrawler):
                     "path": "/",
                 }])
                 page = await context.new_page()
-                await page.goto(url, wait_until="networkidle", timeout=30000)
+                await page.goto(url, wait_until="domcontentloaded", timeout=30000)
+                try:
+                    await page.wait_for_load_state("networkidle", timeout=5000)
+                except PlaywrightTimeoutError:
+                    pass
+                await page.wait_for_timeout(1000)
                 html = await page.content()
                 return html
             finally:
@@ -57,25 +70,25 @@ class JavbusCrawler(BaseCrawler):
                     if resp.status_code == 200:
                         html = resp.text
                         if "movie-box" in html:
-                            self.log.append(f"[JavBus] 找到可用域名: {domain}")
+                            self._emit(f"[JavBus] 找到可用域名: {domain}")
                             return domain
                         if "driver-verify" in html or "Age Verification" in html:
-                            self.log.append(f"[JavBus] {domain} 需要验证，用 Playwright 测试...")
+                            self._emit(f"[JavBus] {domain} 需要验证，用 Playwright 测试...")
                             # 用 Playwright 测试
                             try:
                                 self.host = domain
                                 self.base_url = f"https://{domain}/"
                                 html = await self.fetch_with_playwright(url)
                                 if "movie-box" in html:
-                                    self.log.append(f"[JavBus] Playwright 绕过成功: {domain}")
+                                    self._emit(f"[JavBus] Playwright 绕过成功: {domain}")
                                     return domain
                             except Exception:
                                 pass
             except Exception as e:
-                self.log.append(f"[JavBus] 测试 {domain} 失败: {e}")
+                self._emit(f"[JavBus] 测试 {domain} 失败: {e}")
                 continue
 
-        self.log.append("[JavBus] 未找到可用域名，使用默认: www.javbus.com")
+        self._emit("[JavBus] 未找到可用域名，使用默认: www.javbus.com")
         return "www.javbus.com"
 
     async def crawl_list(self, page: int = 1) -> list[dict]:
@@ -297,6 +310,7 @@ class JavbusCrawler(BaseCrawler):
         url = f"{self.base_url}ajax/uncledatoolsbyajax.php?gid={gid}&lang=zh&img=&uc=0&floor=601"
         headers = {
             **self.headers,
+            "Accept-Encoding": "identity",
             "Referer": self.base_url,
             "X-Requested-With": "XMLHttpRequest",
         }
@@ -489,16 +503,16 @@ class JavbusCrawler(BaseCrawler):
         from app.models import AvmooMovie
 
         if max_count and max_count > 0:
-            self.log.append(f"[JavBus] 根据 AVMOO 影片爬取磁力，最大 {max_count} 条")
+            self._emit(f"[JavBus] 根据 AVMOO 影片爬取磁力，最大 {max_count} 条")
         else:
-            self.log.append("[JavBus] 根据 AVMOO 影片爬取磁力，无数量上限")
+            self._emit("[JavBus] 根据 AVMOO 影片爬取磁力，无数量上限")
 
         working_domain = await self.find_working_domain()
         if working_domain != self.host:
             self.host = working_domain
             self.base_url = f"https://{self.host}/"
 
-        # 获取已有 AVMOO 影片的番号列表
+        self._emit("[JavBus] 正在读取 AVMOO 影片列表...")
         query = self.db.query(AvmooMovie).filter(
             AvmooMovie.censored_id.isnot(None),
             AvmooMovie.censored_id != ""
@@ -507,36 +521,51 @@ class JavbusCrawler(BaseCrawler):
             query = query.filter(AvmooMovie.code_36.in_(code_36_list))
         avmoo_movies = query.all()
 
-        # 过滤掉已有磁力的
+        self._emit("[JavBus] 正在读取已有 JavBus 影片和磁力索引...")
+        javbus_gid_by_cid = {
+            censored_id: gid
+            for censored_id, gid in self.db.query(JavbusMovie.censored_id, JavbusMovie.gid).all()
+            if censored_id
+        }
+        magnet_cids = set()
+        magnet_gids = set()
+        for censored_id, gid in self.db.query(JavbusMagnet.censored_id, JavbusMagnet.gid).all():
+            if censored_id:
+                magnet_cids.add(censored_id)
+            if gid:
+                magnet_gids.add(gid)
+
+        # 过滤掉已有磁力的，避免按 gid 对磁力表做逐条全表扫描。
         todo = []
         for m in avmoo_movies:
-            existing = self.db.query(JavbusMovie).filter(JavbusMovie.censored_id == m.censored_id).first()
-            if existing:
-                has_magnet = self.db.query(JavbusMagnet).filter(JavbusMagnet.gid == existing.gid).first()
-                if has_magnet:
-                    continue
+            if m.censored_id in magnet_cids:
+                continue
+            existing_gid = javbus_gid_by_cid.get(m.censored_id)
+            if existing_gid and existing_gid in magnet_gids:
+                continue
             todo.append(m)
 
-        self.log.append(f"[JavBus] AVMOO 共 {len(avmoo_movies)} 部，待爬取 {len(todo)} 部")
+        self._emit(f"[JavBus] AVMOO 共 {len(avmoo_movies)} 部，待爬取 {len(todo)} 部")
 
         limit = len(todo) if not max_count or max_count <= 0 else min(len(todo), max_count)
         count = 0
         for idx, m in enumerate(todo[:limit], start=1):
             try:
+                self._emit(f"[JavBus] {idx}/{limit} 开始: {m.censored_id}")
                 movie_data = await self._crawl_single(m.censored_id, avmoo_code_36=m.code_36)
                 if movie_data:
                     count += 1
                     new_mags = movie_data.get("_new_magnets", 0)
-                    self.log.append(
+                    self._emit(
                         f"[JavBus] {idx}/{limit} {m.censored_id} - "
                         f"{movie_data.get('movie_title', '?')[:30]} | 磁力:{new_mags}条"
                     )
                 else:
-                    self.log.append(f"[JavBus] {idx}/{limit} 跳过: {m.censored_id}")
+                    self._emit(f"[JavBus] {idx}/{limit} 跳过: {m.censored_id}")
             except Exception as e:
                 self.db.rollback()
-                self.log.append(f"[JavBus] 错误 {m.censored_id}: {e}")
+                self._emit(f"[JavBus] 错误 {m.censored_id}: {e}")
             await asyncio.sleep(1)
 
-        self.log.append(f"[JavBus] 完成，共处理 {count} 部影片")
+        self._emit(f"[JavBus] 完成，共处理 {count} 部影片")
         return self.log

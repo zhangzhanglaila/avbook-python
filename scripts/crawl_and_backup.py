@@ -3,27 +3,19 @@ import sys
 import os
 import datetime
 
-def get_movie_count():
-    """获取当前影片数量"""
+def get_counts():
+    """获取当前数据量"""
     result = subprocess.run(
         ["docker", "exec", "avbook-python-mysql-1", "mysql", "-u", "root", "-pavbook123",
-         "avbook", "-e", "SELECT COUNT(*) FROM avbook_avmoo_movie;", "-N", "--batch"],
+         "avbook", "-e", 
+         "SELECT (SELECT COUNT(*) FROM avbook_avmoo_movie), (SELECT COUNT(*) FROM avbook_javbus_magnet);",
+         "-N", "--batch"],
         capture_output=True, text=True, timeout=30
     )
     if result.returncode == 0:
-        return int(result.stdout.strip())
-    return 0
-
-def get_magnet_count():
-    """获取当前磁力数量"""
-    result = subprocess.run(
-        ["docker", "exec", "avbook-python-mysql-1", "mysql", "-u", "root", "-pavbook123",
-         "avbook", "-e", "SELECT COUNT(*) FROM avbook_javbus_magnet;", "-N", "--batch"],
-        capture_output=True, text=True, timeout=30
-    )
-    if result.returncode == 0:
-        return int(result.stdout.strip())
-    return 0
+        data = result.stdout.strip().split('\t')
+        return int(data[0]), int(data[1])
+    return 0, 0
 
 def run_crawler(crawler_type, max_count=10):
     """运行指定爬虫"""
@@ -71,12 +63,6 @@ def backup_database():
         f.write(dump)
     
     os.chdir(r"D:\avbook-python")
-    status = subprocess.run(["git", "status", "--porcelain"],
-                           capture_output=True, text=True, timeout=15)
-    if not status.stdout.strip():
-        print("无变更，跳过 commit")
-        return True
-
     subprocess.run(["git", "add", "-A"], timeout=15)
     now = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
     subprocess.run(["git", "commit", "-m", f"data: auto backup ({now})"],
@@ -89,32 +75,28 @@ def backup_database():
 
 def main():
     print("="*60)
-    print(f"AVBook 智能爬虫+备份 - {datetime.datetime.now()}")
+    print(f"AVBook 爬虫+备份 - {datetime.datetime.now()}")
     print("="*60)
     
     # 记录爬取前的数量
-    movies_before = get_movie_count()
-    magnets_before = get_magnet_count()
-    print(f"\n爬取前: 影片 {movies_before}, 磁力 {magnets_before}")
+    movies_before, magnets_before = get_counts()
+    print(f"\n爬取前: AVMOO 影片 {movies_before}, 磁力 {magnets_before}")
     
-    # 1. 运行 javbus_avmoo 补充磁力
+    # 1. 运行 javbus_avmoo 爬虫（补充磁力）
     run_crawler("javbus_avmoo", max_count=100)
     
-    # 2. 运行 avmoo 爬取新影片
+    # 2. 运行 AVMOO 爬虫（新影片）
     run_crawler("avmoo", max_count=50)
     
     # 爬取后的数量
-    movies_after = get_movie_count()
-    magnets_after = get_magnet_count()
-    print(f"\n爬取后: 影片 {movies_after}, 磁力 {magnets_after}")
-    
-    # 计算新增数量
+    movies_after, magnets_after = get_counts()
     new_movies = movies_after - movies_before
     new_magnets = magnets_after - magnets_before
-    print(f"\n新增: 影片 {new_movies}, 磁力 {new_magnets}")
+    print(f"\n爬取后: AVMOO 影片 {movies_after}, 磁力 {magnets_after}")
+    print(f"新增: 影片 {new_movies}, 磁力 {new_magnets}")
     
-    # 只有爬到新数据才备份
-    if new_movies > 0 or new_magnets >= 100:
+    # 有新数据才备份
+    if new_movies > 0 or new_magnets > 0:
         print("\n✓ 检测到新数据，开始备份...")
         backup_database()
     else:

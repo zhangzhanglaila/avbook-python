@@ -46,6 +46,103 @@ docker-compose up -d
 
 ---
 
+### 方式三：本地 Python + MySQL（不用 Docker）
+
+如果你不想使用 Docker，也可以直接在本机运行。需要自己准备 Python、MySQL 和浏览器爬虫依赖。
+
+#### 1. 准备环境
+
+- Python 3.11+
+- MySQL 5.7/8.0
+- 可访问 AVMOO/JavBus 的代理（示例使用 `127.0.0.1:7897`）
+
+Windows PowerShell：
+
+```powershell
+cd D:\avbook-python
+python -m venv .venv
+.\.venv\Scripts\activate
+pip install -r requirements.txt
+pip install playwright
+playwright install chromium
+```
+
+Linux / macOS：
+
+```bash
+cd avbook-python
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+pip install playwright
+playwright install chromium
+```
+
+#### 2. 初始化数据库
+
+在本机 MySQL 中创建数据库：
+
+```sql
+CREATE DATABASE avbook DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+```
+
+如果你本地有数据库备份文件（例如 `avbook.sql`），导入：
+
+```powershell
+mysql -uroot -p avbook < avbook.sql
+```
+
+#### 3. 配置 `.env`
+
+复制模板并按你的本机 MySQL 修改连接信息：
+
+```powershell
+copy .env.example .env
+```
+
+示例：
+
+```env
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_USER=root
+DB_PASSWORD=你的MySQL密码
+DB_NAME=avbook
+
+HTTP_PROXY=http://127.0.0.1:7897
+
+AVMOO_HOST=avmoo.shop
+JAVBUS_HOST=www.javbus.com
+JAVLIB_HOST=www.javlibrary.com
+```
+
+#### 4. 启动 Web
+
+```powershell
+python run.py
+```
+
+访问 http://localhost:8000
+
+#### 5. 本地运行爬虫
+
+不用 Docker 时，命令里不需要 `docker exec`：
+
+```powershell
+# 爬取 AVMOO 最新影片
+python -m app.crawlers.cli avmoo --max 500
+
+# 根据 AVMOO 已有番号补 JavBus 磁力，--max 0 表示不设上限
+python -m app.crawlers.cli javbus_avmoo --max 0
+
+# 可选：爬取 JAVLibrary 评分
+python -m app.crawlers.cli javlib --max 500
+```
+
+> 如果你只是不想跑应用容器，但还继续使用 Docker 里的 MySQL，`.env` 里应配置 `DB_PORT=3307`，因为 `docker-compose.yml` 把 MySQL 映射到了本机 `3307`。
+
+---
+
 ### 两种方式的区别
 
 | | Release | Git Clone |
