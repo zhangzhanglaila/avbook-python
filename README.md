@@ -257,7 +257,7 @@ docker exec avbook-python-app-1 python -m app.crawlers.cli cleanup
 
 ### 爬取新数据的完整流程
 
-`avbook.sql` 包含示例数据。如果想爬取更多数据：
+`avbook.sql` 已包含完整数据库（14 万+条记录，17 张表）。如果想爬取更多数据：
 
 ```bash
 # 第1步：爬取 AVMOO 最新影片
@@ -384,7 +384,7 @@ avbook-python/
 │   ├── models.py              # 数据库模型（SQLAlchemy ORM）
 │   ├── database.py            # 数据库连接配置
 │   └── main.py                # FastAPI 应用入口
-├── avbook.sql                 # 数据库备份（建表+数据，22MB）
+├── avbook.sql                 # 数据库备份（17张表 + 14万行数据，24MB）
 ├── docker-compose.yml         # Docker 编排（完整版，含 Playwright）
 ├── docker-compose.simple.yml  # Docker 编排（精简版，无 Playwright）
 ├── Dockerfile                 # 应用镜像构建（完整版）
