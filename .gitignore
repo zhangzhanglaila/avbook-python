@@ -15,6 +15,7 @@ build/
 mysql_data/
 *.sql
 !avbook.sql
+!avmoo_data.sql
 !init.sql
 !init_data.sql
 *.sql.gz

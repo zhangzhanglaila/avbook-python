@@ -350,6 +350,36 @@ copy .env.example .env
 
 3. 点击 **Apply & restart**，等 Docker 重启后重新执行 `docker-compose up -d`
 
+### Q: `avmoo_data.sql` 是什么？需要导入吗？
+
+**不需要，也不建议直接导入。** `avmoo_data.sql`（83MB）是原版 PHP 项目的 AVMOO 数据库备份，包含 15 万+条影片记录。
+
+**与当前 `avbook.sql` 的区别：**
+
+| | `avbook.sql`（当前） | `avmoo_data.sql`（旧版） |
+|---|---|---|
+| 来源 | Python 重写版 | 原版 PHP 项目 |
+| 数据量 | 14 万+条（17 张表） | 15 万+条（7 张表，仅 AVMOO） |
+| 自动导入 | ✅ 启动时自动执行 | ❌ 不会自动执行 |
+| 字段兼容 | 完全兼容 | ⚠️ 部分字段类型不匹配 |
+
+**主要不兼容的字段：**
+- `Genre`/`JAV_Idols` — 旧版 varchar，新版 text
+- `Series` — 旧版 varchar(256)，新版 varchar(20)，长系列名会被截断
+- `sample_dmm` — 旧版 int，新版 text
+- `magnet_date` — 旧版 datetime，新版 varchar
+- 旧版多了 `have_hdbtso`、`have_mgbtso`、`have_file2`（BT·so 站字段，已废弃）
+- 新版多了 `javbus_star_id`、`genre_category`
+
+**如果确实需要旧数据，手动导入：**
+
+```bash
+# 注意：会覆盖 avbook_avmoo_* 开头的 7 张现有表
+docker exec -i avbook-python-mysql-1 mysql -u root -pavbook123 avbook < avmoo_data.sql
+```
+
+> ⚠️ 导入后部分字段可能截断或丢失，建议先确认数据需求再操作。
+
 ### Q: 如何从原版 Laragon 导入数据？
 
 ```bash
