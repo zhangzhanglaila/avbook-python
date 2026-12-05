@@ -2,6 +2,13 @@ import subprocess
 import sys
 import os
 import datetime
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from scripts.db_dump import backup_to  # noqa: E402
 
 def get_counts():
     """获取当前数据量"""
@@ -37,40 +44,18 @@ def run_crawler(crawler_type, max_count=10):
     return True
 
 def backup_database():
-    """备份数据库"""
+    """备份数据库到 backups/（该目录不入库）"""
     print(f"\n{'='*50}")
     print("开始备份数据库...")
     print('='*50)
-    
-    result = subprocess.run(
-        ["docker", "exec", "avbook-python-mysql-1", "mysqldump", 
-         "-u", "root", "-pavbook123",
-         "--databases", "avbook", "--single-transaction", "--routines", "--triggers"],
-        capture_output=True, timeout=120
-    )
-    
-    if result.returncode != 0:
-        print("mysqldump 失败")
+
+    try:
+        path = backup_to()
+    except Exception as exc:
+        print(f"备份失败: {exc}")
         return False
-    
-    dump = result.stdout.decode('utf-8')
-    dump = dump.replace("CREATE DATABASE", "-- CREATE DATABASE")
-    dump = dump.replace("USE `avbook`", "-- USE `avbook`")
-    dump = dump.replace("CREATE TABLE `", "CREATE TABLE IF NOT EXISTS `")
-    
-    fpath = r"D:\avbook-python\avbook.sql"
-    with open(fpath, 'w', encoding='utf-8') as f:
-        f.write(dump)
-    
-    os.chdir(r"D:\avbook-python")
-    subprocess.run(["git", "add", "-A"], timeout=15)
-    now = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
-    subprocess.run(["git", "commit", "-m", f"data: auto backup ({now})"],
-                  capture_output=True, timeout=15)
-    subprocess.run(["git", "-c", "http.proxy=http://127.0.0.1:7897", "-c", "https.proxy=http://127.0.0.1:7897",
-                    "push", "origin", "main"],
-                  capture_output=True, timeout=30)
-    print(f"备份完成: {now}")
+
+    print(f"备份完成: {path}")
     return True
 
 def main():
