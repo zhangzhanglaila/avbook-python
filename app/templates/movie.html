@@ -63,8 +63,8 @@
 
     <div class="row movie">
         <div class="col-md-9 screencap">
-            <a class="bigImage" href="https://pics.dmm.co.jp/digital/video/{{ movie.movie_pic_cover }}">
-                <img class="bigImagesrc" src="https://pics.dmm.co.jp/digital/video/{{ movie.movie_pic_cover }}" onerror="this.onerror=null;this.src='/static/avbook/nowprinting.gif';">
+            <a class="bigImage" href="{{ movie | cover }}">
+                <img class="bigImagesrc" src="{{ movie | cover }}" onerror="this.onerror=null;this.src='/static/avbook/nowprinting.gif';">
             </a>
         </div>
         <div class="col-md-3 info">
@@ -194,7 +194,7 @@
             {% for star in stars %}
             <a class="avatar-box" href="/censored?st={{ star.code_36 }}">
                 <div class="photo-frame">
-                    <img src="https://pics.javcdn.pw/actress/{{ star.code_36 }}_a.jpg" onerror="this.src='/static/avbook/nowprinting.gif'">
+                    <img src="{{ star | star_img }}" onerror="this.src='/static/avbook/nowprinting.gif'">
                 </div>
                 <span>{{ star.star_name }}</span>
             </a>
@@ -207,9 +207,9 @@
     <h4>樣品圖像</h4>
     <div id="sample-waterfall">
         {% for img in sample_images %}
-        <a class="sample-box" href="https://pics.dmm.co.jp/digital/video/{{ img }}" title="{{ movie.movie_title }}">
+        <a class="sample-box" href="{{ img | img }}" title="{{ movie.movie_title }}">
             <div class="photo-frame">
-                <img class="sample-img-load" src="https://pics.dmm.co.jp/digital/video/{{ img }}"
+                <img class="sample-img-load" src="{{ img | img }}"
                      onerror="this.onerror=null;this.closest('.sample-box').remove();"
                      onload="if(this.naturalWidth<150){this.closest('.sample-box').remove();}">
             </div>
@@ -237,7 +237,7 @@
         {% for more in related %}
         <a title="{{ more.movie_title }}" class="movie-box" href="/movie?censored_id={{ more.censored_id }}" style="display:inline-block; margin:5px;">
             <div class="photo-frame">
-                <img src="https://pics.dmm.co.jp/digital/video/{{ more.movie_pic_cover | replace('pl.jpg', 'ps.jpg') }}" onerror="this.onerror=null;this.src='/static/avbook/nowprinting.gif';">
+                <img src="{{ more | cover }}" onerror="this.onerror=null;this.src='/static/avbook/nowprinting.gif';">
             </div>
             <div class="photo-info" style="height:36px; overflow:hidden; text-align:center;">
                 <span>{{ more.censored_id }}</span>

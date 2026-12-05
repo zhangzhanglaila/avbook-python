@@ -19,7 +19,7 @@
     {% if star %}
     <div class="row" style="margin-bottom: 30px; background: #fff; padding: 20px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.1);">
         <div class="col-md-3 col-xs-5 text-center">
-            <img src="{{ star.star_pic }}"
+            <img src="{{ star | star_img }}"
                  style="width:100%; max-width:250px; border-radius: 8px;"
                  onerror="this.src='/static/avbook/nowprinting.gif'">
         </div>
@@ -143,7 +143,7 @@
                 <a class="movie-box" target="_blank" href="/movie?censored_id={{ movie.censored_id }}&id={{ movie.code_36 }}">
                     <div class="photo-frame">
                         <img class="blur0 imgjumpnull"
-                             src="https://pics.dmm.co.jp/digital/video/{{ movie.movie_pic_cover }}"
+                             src="{{ movie | cover }}"
                              title="{{ movie.movie_title }}"
                              onerror="this.onerror=null;this.src='/static/avbook/nowprinting.gif';">
                     </div>

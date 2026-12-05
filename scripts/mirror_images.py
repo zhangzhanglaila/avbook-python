@@ -1,0 +1,342 @@
+"""把封面 / 样例图 / 演员头像全部镜像到本地，避免图源下架后变空白。
+
+目录结构（通过 /static 直接对外提供）：
+    app/static/local/covers/{censored_id}.jpg
+    app/static/local/samples/{censored_id}/{n}.jpg
+    app/static/local/actresses/{code_36}.jpg
+
+落盘后模板会自动优先使用本地文件（见 app/routers/img.py 的 cover_url /
+star_url / local_samples），不需要改数据库。
+
+用法：
+    python -m scripts.mirror_images --what covers
+    python -m scripts.mirror_images --what actresses
+    python -m scripts.mirror_images --what samples --limit 5
+    python -m scripts.mirror_images --what all --workers 16
+"""
+
+import argparse
+import asyncio
+import json
+import os
+from datetime import datetime, timedelta, timezone
+
+# 容器里默认是 UTC，日志时间按北京时间记更好对照
+CST = timezone(timedelta(hours=8))
+
+from app.database import SessionLocal
+from app.models import AvmooMovie, AvmooStar
+from app.routers.img import _fetch, build_url
+
+BASE = os.path.join("app", "static", "local")
+COVER_DIR = os.path.join(BASE, "covers")
+SAMPLE_DIR = os.path.join(BASE, "samples")
+ACTRESS_DIR = os.path.join(BASE, "actresses")
+
+# 网络原因失败的清单，便于事后追溯补跑
+NET_FAIL_LOG = os.path.join("logs", "mirror_network_fail.txt")
+
+JAVBUS_ACTRESS = "https://www.javbus.com/pics/actress/{sid}_a.jpg"
+ACTRESS_INDEX = os.path.join(BASE, "actress_index.json")
+
+
+def load_actress_index() -> dict:
+    """code_36 -> 可读文件名；索引由 scripts/build_actress_index.py 生成。"""
+    try:
+        with open(ACTRESS_INDEX, encoding="utf-8") as fh:
+            return {k: v["file"] for k, v in json.load(fh).items()}
+    except Exception:
+        return {}
+
+# 每页查询条数：分页代替长游标，避免长事务把 MySQL 连接拖断
+PAGE = 200
+
+
+def sample_urls(movie: AvmooMovie) -> list[str]:
+    """按老规则拼出 DMM 样例图相对路径。"""
+    cover = (movie.movie_pic_cover or "").replace("digital/", "").replace("pl.jpg", "")
+    if not cover or cover.startswith("pics/"):
+        return []
+    raw = str(movie.sample_dmm or "").strip()
+    if not raw.isdigit() or raw == "0":
+        return []
+    n = int(raw)
+    # 已知最大 42 张（KA/KR 系列），60 是很宽松的脏数据保护
+    if n > 60:
+        return []
+    return [f"digital/video/{cover}jp-{i}.jpg" for i in range(1, n + 1)]
+
+
+def star_pic_url(star: AvmooStar) -> str:
+    pic = (star.star_pic or "").strip()
+    if pic and "nowprinting" not in pic:
+        return pic
+    sid = (star.javbus_star_id or "").strip()
+    return JAVBUS_ACTRESS.format(sid=sid) if sid else ""
+
+
+class Mirror:
+    def __init__(self, workers: int = 16, overwrite: bool = False):
+        self.db = SessionLocal()
+        self.workers = workers
+        self.overwrite = overwrite
+        self.sem = asyncio.Semaphore(workers)
+        self.actress_files = load_actress_index()
+        # miss = 源站确实没有（占位图/404）；netmiss = 网络没拿到有效响应
+        self.stats = {"ok": 0, "skip": 0, "miss": 0, "netmiss": 0, "fail": 0}
+        self._mark = 0      # 上次判定“有进展”时的 ok+skip+miss 数
+        self._dead = 0      # 连续无进展批次数
+        self._net_fail_n = 0
+        self._log_lock = asyncio.Lock()
+        os.makedirs(os.path.dirname(NET_FAIL_LOG), exist_ok=True)
+
+    def _note_net_fail(self, url: str, path: str, detail: str) -> None:
+        """把网络失败的番号和地址记下来，事后可以只补这些。"""
+        cid = os.path.basename(os.path.dirname(path)) or "?"
+        n = os.path.basename(path)
+        line = f"{datetime.now(CST):%Y-%m-%d %H:%M:%S}\t{cid}\t{n}\t{url}\t{detail}\n"
+        try:
+            with open(NET_FAIL_LOG, "a", encoding="utf-8") as fh:
+                fh.write(line)
+        except Exception:
+            pass
+        self._net_fail_n += 1
+
+    async def _save(self, url: str, path: str, fallback_cover: bool = True,
+                    prefer_javbus: bool = False) -> bool:
+        """下载并落盘；已存在则跳过。返回 True 表示文件最终存在。"""
+        async with self.sem:
+            if not self.overwrite and os.path.exists(path) and os.path.getsize(path) > 0:
+                self.stats["skip"] += 1
+                return True
+            if not url:
+                self.stats["miss"] += 1
+                return False
+            result = None
+            why: dict = {}
+            for _ in range(2):
+                why = {}
+                result = await _fetch(url, fallback_cover=fallback_cover,
+                                      prefer_javbus=prefer_javbus, reason=why)
+                if result:
+                    break
+                if why.get("why") == "placeholder":
+                    break        # 源站明确说没有，重试也没用
+            if not result:
+                if why.get("why") == "network":
+                    self.stats["netmiss"] += 1
+                    self._note_net_fail(url, path, why.get("detail", ""))
+                else:
+                    self.stats["miss"] += 1
+                return False
+            content, _ctype = result
+            try:
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                with open(path, "wb") as fh:
+                    fh.write(content)
+            except Exception as exc:  # noqa: BLE001
+                print(f"[写盘失败] {path}: {exc}", flush=True)
+                self.stats["fail"] += 1
+                return False
+            self.stats["ok"] += 1
+            return True
+
+    async def _guard(self, tag: str, tolerance: int = 20):
+        """断网 / 被限速时退避等待，而不是把剩下的条目全记成 miss。
+
+        tolerance 是"连续多少批没有新文件"才算异常。样例图阶段大量老片
+        源端已下架（DMM 跳 now_printing），全 miss 是正常的，所以放宽。
+        """
+        # miss 也算"有进展"：源站删图是正常的，不应当成断网。
+        # netmiss 不算——那才是真的没拿到数据。
+        now = self.stats["ok"] + self.stats["skip"] + self.stats["miss"]
+        if now > self._mark:
+            self._mark = now
+            self._dead = 0
+            return
+        self._dead += 1
+        wait = min(30 * self._dead, 300)
+        print(f"[{tag}] 连续 {self._dead} 批没有新文件（网络断了或被限速），"
+              f"等待 {wait}s 后继续…", flush=True)
+        await asyncio.sleep(wait)
+        if self._dead >= tolerance:
+            raise SystemExit(f"连续 {tolerance} 批无进展，疑似网络不可用，"
+                             "已退出（重新运行即可断点续传）")
+
+    def _reset_stats(self):
+        """每个阶段独立计数，否则上一阶段的 ok 会把 _guard 的基线抬得很高。"""
+        self.stats = {"ok": 0, "skip": 0, "miss": 0, "netmiss": 0, "fail": 0}
+        self._mark = 0
+        self._dead = 0
+        self._net_fail_n = 0
+
+    def _progress(self, tag: str, done: int, total: int, extra: str = ""):
+        s = self.stats
+        line = (f"[{tag}] {done}/{total} 新存 {s['ok']} 跳过 {s['skip']} "
+                f"缺(官方无) {s['miss']} 缺(网络) {s['netmiss']} 失败 {s['fail']} {extra}")
+        if s["netmiss"]:
+            line += f"  [网络失败清单→ {NET_FAIL_LOG}]"
+        print(line, flush=True)
+
+    # ---------- 封面 ----------
+    async def mirror_covers(self, limit: int = 0):
+        self._reset_stats()
+        base = self.db.query(AvmooMovie).filter(
+            AvmooMovie.movie_pic_cover.isnot(None),
+            AvmooMovie.movie_pic_cover != "",
+        )
+        total = base.count()
+        print(f"[封面] 待处理 {total} 部，并发 {self.workers}", flush=True)
+
+        done = 0
+        offset = 0
+        while True:
+            # 分页而非长游标：每页查完就结束事务，避免 "Lost connection during query"
+            rows = (base.order_by(AvmooMovie.code_10.desc(), AvmooMovie.code_36)
+                    .offset(offset).limit(PAGE).all())  # 新片优先，首页最快生效
+            if not rows:
+                break
+            offset += len(rows)
+            batch = [(build_url(m.movie_pic_cover),
+                      os.path.join(COVER_DIR, f"{m.censored_id}.jpg")) for m in rows]
+            self.db.commit()
+
+            await asyncio.gather(*(self._save(u, p, True, True) for u, p in batch))
+            await self._guard("封面")
+
+            done += len(rows)
+            if done % (PAGE * 2) == 0:
+                self._progress("封面", done, total)
+            if limit and done >= limit:
+                break
+        self._progress("封面", done, total)
+        print(f"[封面] 完成 {self.stats}", flush=True)
+
+    # ---------- 演员头像 ----------
+    async def mirror_actresses(self, limit: int = 0):
+        from sqlalchemy import or_
+        self._reset_stats()
+        # 索引可能刚被 build_actress_index.py 重新生成，这里重读一次
+        self.actress_files = load_actress_index()
+        base = self.db.query(AvmooStar).filter(
+            or_(
+                (AvmooStar.star_pic.isnot(None)) & (AvmooStar.star_pic != ""),
+                (AvmooStar.javbus_star_id.isnot(None)) & (AvmooStar.javbus_star_id != ""),
+            )
+        )
+        total = base.count()
+        print(f"[演员] 待处理 {total} 位", flush=True)
+
+        done = 0
+        offset = 0
+        while True:
+            rows = base.order_by(AvmooStar.code_36).offset(offset).limit(PAGE).all()
+            if not rows:
+                break
+            offset += len(rows)
+            batch = [(build_url(star_pic_url(s)),
+                      os.path.join(ACTRESS_DIR,
+                                   self.actress_files.get(s.code_36) or f"{s.code_36}.jpg"))
+                     for s in rows]
+            self.db.commit()
+
+            await asyncio.gather(*(self._save(u, p) for u, p in batch))
+            await self._guard("演员")
+
+            done += len(rows)
+            if done % (PAGE * 2) == 0:
+                self._progress("演员", done, total)
+            if limit and done >= limit:
+                break
+        self._progress("演员", done, total)
+        print(f"[演员] 完成 {self.stats}", flush=True)
+
+    # ---------- 样例图 ----------
+    async def mirror_samples(self, limit: int = 0):
+        self._reset_stats()
+        base = self.db.query(AvmooMovie).filter(
+            AvmooMovie.sample_dmm.isnot(None),
+            AvmooMovie.sample_dmm != "0",
+            AvmooMovie.sample_dmm != "",
+        )
+        total = base.count()
+        print(f"[样例] 待处理 {total} 部影片（按发布日期倒序，新片有图概率高）", flush=True)
+
+        done = 0
+        offset = 0
+        while True:
+            # 注意：code_10 是 hex 主键，排序等同随机，第一批会全撞上没有
+            # 样例图的老片（DMM 已跳 now_printing），必须按发布日期排
+            rows = (base.order_by(AvmooMovie.release_date.desc(),
+                                  AvmooMovie.code_36)
+                    .offset(offset).limit(50).all())
+            if not rows:
+                break
+            offset += len(rows)
+            jobs = []
+            for m in rows:
+                urls = sample_urls(m)
+                if not urls:
+                    continue
+                out_dir = os.path.join(SAMPLE_DIR, m.censored_id)
+                # 整部判断：目录里张数已经够了就直接跳过。
+                # 逐张 stat 在 Windows 挂载卷上极慢（17 次 IO/部），listdir 只要 1 次。
+                try:
+                    if len(os.listdir(out_dir)) >= len(urls):
+                        self.stats["skip"] += len(urls)
+                        continue
+                except OSError:
+                    pass
+                # 样例图绝不能用封面兜底，否则会把封面塞进 samples 目录
+                for idx, rel in enumerate(urls, start=1):
+                    jobs.append((build_url(rel), os.path.join(out_dir, f"{idx}.jpg")))
+            self.db.commit()
+
+            for i in range(0, len(jobs), self.workers * 4):
+                chunk = jobs[i:i + self.workers * 4]
+                await asyncio.gather(*(self._save(u, p, False) for u, p in chunk))
+                # 老片样例图源端已下架是常态，全 miss 不代表断网，容错放宽
+                await self._guard("样例", tolerance=100)
+
+            done += len(rows)
+            if done % (50 * 4) == 0:
+                self._progress("样例", done, total, "影片")
+            if limit and done >= limit:
+                break
+        self._progress("样例", done, total, "影片")
+        print(f"[样例] 完成 {self.stats}", flush=True)
+
+
+    def close(self):
+        self.db.close()
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--what", default="all", choices=["covers", "samples", "actresses", "all"])
+    parser.add_argument("--workers", type=int, default=16)
+    parser.add_argument("--limit", type=int, default=0, help="本次最多处理多少个对象（调试用）")
+    parser.add_argument("--overwrite", action="store_true", help="已存在的文件也重新下载")
+    args = parser.parse_args()
+
+    for d in (COVER_DIR, SAMPLE_DIR, ACTRESS_DIR):
+        os.makedirs(d, exist_ok=True)
+
+    mirror = Mirror(workers=args.workers, overwrite=args.overwrite)
+
+    async def run():
+        if args.what in ("covers", "all"):
+            await mirror.mirror_covers(args.limit)
+        if args.what in ("actresses", "all"):
+            await mirror.mirror_actresses(args.limit)
+        if args.what in ("samples", "all"):
+            await mirror.mirror_samples(args.limit)
+
+    try:
+        asyncio.run(run())
+    finally:
+        mirror.close()
+
+
+if __name__ == "__main__":
+    main()

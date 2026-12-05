@@ -65,7 +65,7 @@
                 <a class="movie-box" target="_blank" href="/movie?censored_id={{ movie.censored_id }}">
                     <div class="photo-frame">
                         <img class="blur0" loading="lazy"
-                             src="https://pics.dmm.co.jp/digital/video/{{ movie.movie_pic_cover }}"
+                             src="{{ movie | cover }}"
                              title="{{ movie.movie_title }}"
                              onerror="this.onerror=null;this.src='/static/avbook/nowprinting.gif';">
                     </div>
