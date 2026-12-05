@@ -20,6 +20,7 @@ import asyncio
 import json
 import os
 from datetime import datetime, timedelta, timezone
+from urllib.parse import urlparse
 
 # 容器里默认是 UTC，日志时间按北京时间记更好对照
 CST = timezone(timedelta(hours=8))
@@ -54,16 +55,48 @@ def load_actress_index() -> dict:
 PAGE = 200
 
 
+def content_id(cover: str) -> str:
+    """从封面地址里取出 DMM 的 content id。
+
+    同一部片的封面有三种存法，都得认：
+
+        mmnd00165/mmnd00165pl.jpg                                        （老站相对路径）
+        https://pics.dmm.co.jp/digital/video/mmnd00165/mmnd00165pl.jpg   （DMM 直链）
+        https://file.netcdn.space/storage/dmm/movies/xvsr00915/poster/pl.jpg
+
+    样例图地址是 `digital/video/<cid>/<cid>jp-<n>.jpg`，只差这一个 id。
+    以前这里直接用字符串 replace 剥 "digital/" 和 "pl.jpg"，碰到带协议的
+    完整 URL 就剥不动 —— 拼出 `digital/video/https://file.netcdn.space/...`
+    这种垃圾地址，于是走接口爬进来的片一条样例都下不到。
+    """
+    raw = (cover or "").strip()
+    if not raw:
+        return ""
+    path = urlparse(raw).path if raw.startswith("http") else raw
+    if path.startswith("pics/") or "/pics/" in path:
+        return ""                     # 演员头像那类，不是影片封面
+    parts = [p for p in path.split("/") if p]
+    if not parts:
+        return ""
+    # .../movies/<cid>/poster/pl.jpg
+    if len(parts) >= 3 and parts[-2] == "poster" and parts[-1] == "pl.jpg":
+        return parts[-3]
+    # .../video/<cid>/<cid>pl.jpg 与 <cid>/<cid>pl.jpg
+    if len(parts) >= 2:
+        return parts[-2]
+    return ""
+
+
 def sample_urls(movie: Movie, probe_max: int = 0) -> list[str]:
-    """按老规则拼出 DMM 样例图相对路径。
+    """按 DMM 老规则拼出样例图相对路径。
 
     sample_dmm == '0' 表示「不知道有几张」。这多半不是源站没有图，而是新版
     详情页把样例图区改成了 <button class="sample-button">，而爬虫还在找老的
     <a class="sample-box">，于是全记成 0。传 probe_max 就按上限去试，
     实际有几个由 404 决定（probe_max=0 时仍按老行为直接跳过）。
     """
-    cover = (movie.movie_pic_cover or "").replace("digital/", "").replace("pl.jpg", "")
-    if not cover or cover.startswith("pics/"):
+    cid = content_id(movie.movie_pic_cover)
+    if not cid:
         return []
     raw = str(movie.sample_dmm or "").strip()
     if not raw.isdigit():
@@ -76,7 +109,7 @@ def sample_urls(movie: Movie, probe_max: int = 0) -> list[str]:
     # 已知最大 42 张（KA/KR 系列），60 是很宽松的脏数据保护
     if n > 60:
         return []
-    return [f"digital/video/{cover}jp-{i}.jpg" for i in range(1, n + 1)]
+    return [f"digital/video/{cid}/{cid}jp-{i}.jpg" for i in range(1, n + 1)]
 
 
 def star_pic_url(star: Star) -> str:
@@ -263,6 +296,18 @@ class Mirror:
         self._progress("演员", done, total)
         print(f"[演员] 完成 {self.stats}", flush=True)
 
+    async def _mirror_one_samples(self, out_dir: str, urls: list[str]) -> None:
+        """按顺序下一部片的样例图，遇到第一张下不到就停。
+
+        sample_dmm 记的张数常常是上限（接口给的是 20），实际可能只有 8 张。
+        逐张并行下会把不存在的 12 张也请求一遍，全部记 miss 白跑；
+        按顺序下、撞到 404 立刻收手，请求数直接砍掉一半以上。
+        """
+        for idx, rel in enumerate(urls, start=1):
+            path = os.path.join(out_dir, f"{idx}.jpg")
+            if not await self._save(build_url(rel), path, False):
+                break
+
     # ---------- 样例图 ----------
     async def mirror_samples(self, limit: int = 0, probe_zero: bool = False):
         self._reset_stats()
@@ -280,15 +325,13 @@ class Mirror:
         else:
             base = base.filter(Movie.sample_dmm != "0")
         total = base.count()
-        probe_max = 20 if probe_zero else 0
+        probe_max = 42 if probe_zero else 0
         print(f"[样例] 待处理 {total} 部影片（按发布日期倒序，新片有图概率高）"
-              f"{'，张数未知的按 20 张探测' if probe_zero else ''}", flush=True)
+              f"{'，张数未知的逐张探测直到 404' if probe_zero else ''}", flush=True)
 
         done = 0
         offset = 0
         while True:
-            # 注意：code_10 是 hex 主键，排序等同随机，第一批会全撞上没有
-            # 样例图的老片（DMM 已跳 now_printing），必须按发布日期排
             rows = (base.order_by(Movie.release_date.desc(),
                                   Movie.code_36)
                     .offset(offset).limit(50).all())
@@ -311,16 +354,12 @@ class Mirror:
                         continue
                 except OSError:
                     pass
-                # 样例图绝不能用封面兜底，否则会把封面塞进 samples 目录
-                for idx, rel in enumerate(urls, start=1):
-                    jobs.append((build_url(rel), os.path.join(out_dir, f"{idx}.jpg")))
+                jobs.append((out_dir, urls))
             self.db.commit()
 
-            for i in range(0, len(jobs), self.workers * 4):
-                chunk = jobs[i:i + self.workers * 4]
-                await asyncio.gather(*(self._save(u, p, False) for u, p in chunk))
-                # 老片样例图源端已下架是常态，全 miss 不代表断网，容错放宽
-                await self._guard("样例", tolerance=100)
+            await asyncio.gather(*(self._mirror_one_samples(d, u) for d, u in jobs))
+            # 老片样例图源端已下架是常态，全 miss 不代表断网，容错放宽
+            await self._guard("样例", tolerance=100)
 
             done += len(rows)
             if done % (50 * 4) == 0:
