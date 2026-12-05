@@ -248,17 +248,18 @@ class StarMoviesCrawler(BaseCrawler):
 
         all_movie_ids = set(first_page_movie_ids)
         page = 2
-        no_new_streak = 0
 
-        while no_new_streak < 2:
+        # 站点对 actor 页的 ?page=N 不生效（实测返回与首页完全一致，2026-12 复测仍如此）。
+        # 所以只往后探一次：拿不到新片、或者这次请求失败，都立刻收工。
+        # 原来失败会 no_new_streak+1 继续翻 page=3、page=4，每个请求 flaresolverr
+        # 要 40~70 秒，等于每位演员白烧两三分钟。
+        while True:
             url = f"{self.base_url}actresses/{actress_id}?page={page}"
             try:
                 html = await self.fetch(url)
             except Exception as e:
-                self.log.append(f"[演员页] {actress_id} 第 {page} 页失败: {e}")
-                no_new_streak += 1
-                page += 1
-                continue
+                self.log.append(f"[演员页] {actress_id} 第 {page} 页失败: {e}，不再翻页")
+                break
 
             page_movie_ids = set(self._extract_movie_ids(html))
             new_ids = page_movie_ids - all_movie_ids
@@ -267,12 +268,11 @@ class StarMoviesCrawler(BaseCrawler):
                 self.log.append(f"[演员页] {actress_id} 第 2 页与首页相同，判定站点不分页")
                 break
             if not new_ids:
-                no_new_streak += 1
-            else:
-                no_new_streak = 0
-                all_movie_ids.update(new_ids)
-                self.log.append(f"[演员页] {actress_id} 第 {page} 页新增 {len(new_ids)} 部")
+                self.log.append(f"[演员页] {actress_id} 第 {page} 页没有新片，停止翻页")
+                break
 
+            all_movie_ids.update(new_ids)
+            self.log.append(f"[演员页] {actress_id} 第 {page} 页新增 {len(new_ids)} 部")
             page += 1
             await asyncio.sleep(0.5)
 
