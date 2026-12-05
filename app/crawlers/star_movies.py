@@ -4,11 +4,20 @@ import re
 import os
 from bs4 import BeautifulSoup
 from app.crawlers.base import BaseCrawler, count_sample_images
-from app.crawlers.dedup import upsert_movie
+from app.crawlers.avmoo_api import AvmooApi, api_movie_to_row
+from app.crawlers.dedup import upsert_movie, find_existing_multi
 from app.models import (
     Movie, Star, Director, Studio,
     Label, Series, Genre, Crawler404
 )
+
+
+def split_codes(value: str) -> list[str]:
+    """"[a][b][c]" -> ["a", "b", "c"]，也兼容逗号分隔。"""
+    if not value:
+        return []
+    text = value.replace("][", ",").strip("[]")
+    return [part for part in (p.strip() for p in text.split(",")) if part]
 
 
 class StarMoviesCrawler(BaseCrawler):
@@ -28,6 +37,13 @@ class StarMoviesCrawler(BaseCrawler):
         self._playwright = None
         self._browser = None
         self._context = None
+        # 演员页/搜索页的服务端渲染只给首屏 60 条，剩下的靠前端无限滚动调接口拉，
+        # 所以抓 HTML 永远只有 60 部。要拿全量必须走站点接口。
+        self.api = AvmooApi(
+            host=self.host,
+            flaresolverr_url=self.flaresolverr_url,
+            proxy=self.flaresolverr_proxy or "",
+        )
 
     def _movie_limit(self, max_movies: int | None) -> int | None:
         """None/0/negative means crawl every discovered movie."""
@@ -309,6 +325,144 @@ class StarMoviesCrawler(BaseCrawler):
 
         return star_data, sorted(all_movie_ids)
 
+    async def crawl_actress_via_api(self, actress_id: str) -> tuple[int, list[dict]]:
+        """用站点接口取该演员的全部影片记录，返回 (站点标注的作品数, 记录列表)。
+
+        演员页首屏只渲染 60 条，剩下的靠前端无限滚动调 getFilterMovies 拉，
+        所以抓 HTML 永远只有 60 部（?page=2 拿到的还是同一页）。
+        接口不受这个限制：深田結梨 610 部、篠田ゆう 2101 部。
+        失败时返回 (0, [])，调用方回退到抓 HTML 的老路径。
+        """
+        count = 0
+        try:
+            star = await self.api.get_star(actress_id)
+            count = int(star.get("movieCount") or 0)
+        except Exception as exc:
+            self.log.append(f"[api] 演员 {actress_id} 取详情失败：{exc}")
+
+        try:
+            movies = await self.api.get_movies("star", actress_id)
+        except Exception as exc:
+            self.log.append(f"[api] 演员 {actress_id} 取影片列表失败：{exc}，回退抓页面")
+            return 0, []
+
+        if not movies:
+            return 0, []
+
+        print(f"  接口返回 {len(movies)} 部（站点标注 {count or '未知'} 部）", flush=True)
+        return count or len(movies), movies
+
+    def _merge_related_codes(self, row: dict) -> None:
+        """给关联表占位（名字留空）。
+
+        接口只给 code 不给名字，先建空名字行让页面至少能按 code 关联，
+        名字等以后抓详情页或补数据时再填（merge 会覆盖空值）。
+        """
+        for field, model, name_field in (
+            ("Studio", Studio, "studio_name"),
+            ("Director", Director, "director_name"),
+            ("Label", Label, "label_name"),
+            ("Series", Series, "series_name"),
+        ):
+            code = row.get(field)
+            if not code:
+                continue
+            if not self.db.query(model).filter(model.code_36 == code).first():
+                self.db.add(model(code_36=code, code_10=hash(code) % 1000000,
+                                  **{name_field: ""}))
+        for code in split_codes(row.get("Genre", "")):
+            if not self.db.query(Genre).filter(Genre.genre_code == code).first():
+                self.db.add(Genre(genre_code=code, genre_dsce=""))
+
+    async def _ensure_star_names(self, codes: set[str]) -> None:
+        """补 JAV_Idols 里还没入库的演员，名字走接口拿（比抓网页快一个数量级）。
+
+        一批合集动辄牵扯几百位演员，逐个串行要二三十分钟，这里限流并发拿。
+        """
+        missing = [c for c in codes
+                   if not self.db.query(Star).filter(Star.code_36 == c).first()]
+        if not missing:
+            return
+        print(f"  补 {len(missing)} 位演员的基础信息…", flush=True)
+
+        sem = asyncio.Semaphore(3)
+
+        async def fetch_one(code: str):
+            async with sem:
+                try:
+                    info = await self.api.get_star(code)
+                except Exception:
+                    return None
+                name = info.get("starName_ja") or info.get("starName_en") or ""
+                return (code, name) if name else None
+
+        # 一部合集动辄牵扯上百位演员，一次性 gather 几千个请求既看不到进度，
+        # 失败也会静默吞掉，分批跑并逐批打印。
+        batch_size = 30
+        added = 0
+        for start in range(0, len(missing), batch_size):
+            chunk = missing[start:start + batch_size]
+            results = await asyncio.gather(*(fetch_one(c) for c in chunk))
+            for item in results:
+                if not item:
+                    continue
+                code, name = item
+                try:
+                    self.db.merge(Star(code_36=code, code_10=hash(code) % 1000000,
+                                       star_name=name, star_pic=""))
+                    self.db.commit()
+                    added += 1
+                except Exception:
+                    self.db.rollback()
+            done = min(start + batch_size, len(missing))
+            print(f"    演员 {done}/{len(missing)}，已补 {added} 位", flush=True)
+        print(f"  演员补录完成：{added}/{len(missing)} 位", flush=True)
+        self.log.append(f"[api] 补录演员 {added}/{len(missing)} 位")
+
+    async def _save_api_movies(self, records: list[dict], actress_name: str) -> int:
+        """把接口记录直接入库，不再逐部抓详情页。
+
+        接口字段比详情页还全：封面 posterLarge 与 movie_pic_cover 同格式，
+        starId / genreId 的点分格式转成 [a][b] 就是库里 JAV_Idols / Genre，
+        番号 movieFanHao 也比详情页的正则截断更准。
+        610 部原本逐部抓要两个多小时，走接口几十秒。
+        """
+        saved = skipped = failed = 0
+        total = len(records)
+        pending_stars: set[str] = set()
+
+        for idx, item in enumerate(records, 1):
+            row = api_movie_to_row(item)
+            movie_id = row.get("code_36")
+            if not movie_id:
+                continue
+            try:
+                # 接口数据的标题不带番号、code 是新站 id，必须按 code/番号/标题
+                # 三重判重，否则同一部片会被当成新片再插一遍
+                _, is_new = upsert_movie(self.db, row, finder=find_existing_multi)
+                self._merge_related_codes(row)
+                self.db.commit()
+            except Exception as exc:
+                self.db.rollback()
+                failed += 1
+                print(f"    [{idx}/{total}] {movie_id} 写库失败: {exc}", flush=True)
+                continue
+            if is_new:
+                saved += 1
+                pending_stars.update(split_codes(row.get("JAV_Idols", "")))
+            else:
+                skipped += 1
+            if idx % 20 == 0 or idx == total:
+                print(f"    [{idx}/{total}] 新增 {saved} 跳过 {skipped} 失败 {failed}", flush=True)
+
+        if pending_stars:
+            await self._ensure_star_names(pending_stars)
+
+        print(f"  {actress_name} 接口入库：共 {total} 部，跳过已存在 {skipped}，"
+              f"失败 {failed}，新增 {saved}", flush=True)
+        self.log.append(f"[女优] {actress_name} 接口入库，新增 {saved} 部")
+        return saved
+
     async def crawl_movie(self, movie_id: str) -> dict | None:
         """爬取单部影片详情"""
         url = f"{self.base_url}movies/{movie_id}"
@@ -452,10 +606,21 @@ class StarMoviesCrawler(BaseCrawler):
 
         self.log.append(f"[女优] 找到演员 ID: {actress_id}")
 
-        # 3. 访问演员页面获取完整影片列表
-        star_data, page_movie_ids = await self.crawl_actress_all_pages(actress_id)
+        # 3. 全量影片列表走站点接口。演员页首屏只有 60 条，剩下的靠前端无限滚动
+        #    异步加载，抓 HTML 拿不到（?page=2 返回的仍是同一页）。
+        api_count, api_records = await self.crawl_actress_via_api(actress_id)
+
+        if api_records:
+            # 演员资料（头像、生日、三围）还是抓一次演员页；抓失败也不影响影片入库
+            star_data, _ = await self.crawl_actress_page(actress_id)
+        else:
+            star_data, page_movie_ids = await self.crawl_actress_all_pages(actress_id)
+
         if star_data:
             try:
+                if api_count:
+                    # 演员页的 file_num 是首屏条数（最多 60），用站点标注的总数覆盖
+                    star_data["file_num"] = api_count
                 self.db.merge(Star(**star_data))
                 self.db.commit()
                 self.log.append(f"[女优] 保存成功: {star_data['star_name']} | "
@@ -467,9 +632,15 @@ class StarMoviesCrawler(BaseCrawler):
                 self.db.rollback()
                 self.log.append(f"[女优] 保存失败: {e}")
 
-        # 合并搜索结果和演员页结果
+        # 4. 入库
+        if api_records:
+            records = self._limited_movies(api_records, max_movies)
+            await self._save_api_movies(records, name)
+            return [r.get("movieId") for r in records if r.get("movieId")]
+
+        # 接口不可用时回退到老路径：合并搜索结果与演员页结果，逐部抓详情页
         all_movie_ids = list(set(movie_ids + page_movie_ids))
-        self.log.append(f"[女优] {name} 共 {len(all_movie_ids)} 部影片待爬取")
+        self.log.append(f"[女优] {name} 共 {len(all_movie_ids)} 部影片待爬取（接口不可用，回退）")
 
         selected = self._limited_movies(all_movie_ids, max_movies)
         await self._crawl_movies(selected, name)
