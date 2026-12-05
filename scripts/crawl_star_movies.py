@@ -61,6 +61,8 @@ async def main() -> None:
     ap.add_argument("--actors", default="", help="逗号分隔的中文名，默认全部")
     ap.add_argument("--limit", type=int, default=0, help="每位最多爬几部（0=全部）")
     ap.add_argument("--list", action="store_true", help="只打印名单")
+    ap.add_argument("--skip-done", action="store_true",
+                    help="跳过已经抓完演员页的（file_num>=50），只跑没跑过的和上次不完整的")
     args = ap.parse_args()
 
     want = [a.strip() for a in args.actors.split(",") if a.strip()]
@@ -77,6 +79,24 @@ async def main() -> None:
         sys.exit(1)
 
     crawler = StarMoviesCrawler()
+
+    if args.skip_done:
+        # 演员页只有一页（60 部最新），爬过的再爬一遍通常一部都补不到，
+        # 每位却要白花两次演员页请求（flaresolverr 一次 40 秒）。
+        # file_num 是爬虫成功抓完演员页后写下的源站片数，>=50 视为已完成。
+        from app.models import AvmooStar
+        done = {row[0] for row in
+                crawler.db.query(AvmooStar.code_36)
+                .filter(AvmooStar.file_num >= 50).all()}
+        skipped = [cn for cn, (aid, _jp) in targets.items() if aid in done]
+        targets = {cn: v for cn, v in targets.items() if v[0] not in done}
+        print(f"跳过已完成 {len(skipped)} 位：{'、'.join(skipped) if skipped else '无'}",
+              flush=True)
+        print(f"本次处理 {len(targets)} 位", flush=True)
+        if not targets:
+            print("全部完成，没有要跑的", flush=True)
+            return
+
     total = 0
     try:
         for i, (cn, (aid, jp)) in enumerate(targets.items(), 1):
