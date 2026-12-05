@@ -50,7 +50,10 @@ class AvmooStar(Base):
     hometown = Column(String(128))
     hobby = Column(String(512))
     favorite = Column(Integer, default=0)
-    file_num = Column(Integer)
+    file_num = Column(Integer)          # 源站演员页列出的片数（爬虫写入）
+    # 库内实际收录的片数，由 scripts/refresh_star_counts.py 预计算回填。
+    # 页面按影片数排序走这一列，避免 JAV_Idols LIKE '%[id]%' 的全表扫描。
+    movie_count = Column(Integer, nullable=False, default=0)
 
 
 class AvmooDirector(Base):

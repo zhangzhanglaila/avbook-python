@@ -9,6 +9,14 @@ from app.models import AvmooMovie, AvmooStar, AvmooGenre, AvmooDirector, AvmooSt
 router = APIRouter()
 templates = Jinja2Templates(directory="app/templates")
 
+# 图片统一走 /img 代理（DMM 的 CDN 在部分网络下直连不可用）
+from app.routers.img import img_url as _img_url, cover_url, star_url, local_samples  # noqa: E402
+
+templates.env.filters["img"] = _img_url
+# 本地镜像优先：镜像过的图直接走 /static/local，源站挂了也不影响
+templates.env.filters["cover"] = cover_url
+templates.env.filters["star_img"] = star_url
+
 
 @router.get("/", response_class=HTMLResponse)
 async def index():
@@ -203,22 +211,24 @@ async def movie_detail(
                 match_score.desc(), AvmooMovie.code_10.desc()
             ).limit(10).all()
 
-    # 生成样品图 URL
-    sample_images = []
-    if movie.movie_pic_cover:
-        heade = movie.movie_pic_cover.replace('digital/', '').replace('pl.jpg', '')
-        if movie.sample_dmm and movie.sample_dmm != '0':
-            if len(str(movie.sample_dmm)) < 10:
-                # 数字表示图片数量
-                for i in range(1, int(movie.sample_dmm) + 1):
-                    sample_images.append(f"{heade}jp-{i}.jpg")
-            else:
-                # 直接存储的图片路径
-                sample_images = [s for s in str(movie.sample_dmm).split('|') if s]
-        elif movie.sample_dmm is None:
-            # sample_dmm 未爬取，默认生成候选列表，模板 onerror 兜底
-            for i in range(1, 21):
-                sample_images.append(f"{heade}jp-{i}.jpg")
+    # 生成样品图 URL：本地镜像过的优先（源站挂了也能看），否则回源拼 DMM 路径
+    sample_images = local_samples(movie.censored_id)
+    if not sample_images:
+        cover = movie.movie_pic_cover or ""
+        if cover and not cover.startswith("pics/"):
+            heade = cover.replace('digital/', '').replace('pl.jpg', '')
+            if movie.sample_dmm and movie.sample_dmm != '0':
+                if len(str(movie.sample_dmm)) < 10:
+                    # 数字表示图片数量
+                    for i in range(1, int(movie.sample_dmm) + 1):
+                        sample_images.append(f"digital/video/{heade}jp-{i}.jpg")
+                else:
+                    # 直接存储的图片路径
+                    sample_images = [s for s in str(movie.sample_dmm).split('|') if s]
+            elif movie.sample_dmm is None:
+                # sample_dmm 未爬取，默认生成候选列表，模板 onerror 兜底
+                for i in range(1, 21):
+                    sample_images.append(f"digital/video/{heade}jp-{i}.jpg")
 
     return templates.TemplateResponse("movie.html", {
         "request": request,
@@ -293,18 +303,9 @@ async def actresses_list(
         elif age == "40":
             query = query.filter(AvmooStar.star_age >= 40)
 
-    # 排序 - 按影片数排序需要子查询
+    # 排序 - 按影片数用预计算的 movie_count 列（带索引），不再 join 影片表
     if sort == "videos":
-        movie_count_subq = db.query(
-            AvmooStar.code_36,
-            func.count(AvmooMovie.code_36).label('mc')
-        ).join(
-            AvmooMovie, AvmooMovie.JAV_Idols.ilike(func.concat('%[', AvmooStar.code_36, ']%'))
-        ).group_by(AvmooStar.code_36).subquery()
-
-        query = query.outerjoin(
-            movie_count_subq, AvmooStar.code_36 == movie_count_subq.c.code_36
-        ).order_by(func.coalesce(movie_count_subq.c.mc, 0).desc(), AvmooStar.star_name.asc())
+        query = query.order_by(AvmooStar.movie_count.desc(), AvmooStar.star_name.asc())
     elif sort == "height":
         query = query.order_by(func.coalesce(AvmooStar.star_height, 0).desc(), AvmooStar.star_name.asc())
     else:
@@ -314,13 +315,8 @@ async def actresses_list(
     stars = query.offset((page - 1) * per_page).limit(per_page).all()
     total_pages = (total + per_page - 1) // per_page
 
-    # 计算每个女优在数据库中的影片数（用于显示）
-    star_movie_counts = {}
-    for star in stars:
-        count = db.query(AvmooMovie).filter(
-            AvmooMovie.JAV_Idols.ilike(f"%{star.code_36}%")
-        ).count()
-        star_movie_counts[star.code_36] = count
+    # 每个女优的影片数直接用预计算列，避免逐星 LIKE 全表 count（原 N+1 查询）
+    star_movie_counts = {star.code_36: (star.movie_count or 0) for star in stars}
 
     return templates.TemplateResponse("actresses.html", {
         "request": request,
