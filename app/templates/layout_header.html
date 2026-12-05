@@ -46,11 +46,53 @@
     </div>
 </nav>
 <script>
-$(function(){
-    var path = window.location.pathname;
-    $('.navbar-nav li a').each(function(){
+$(function () {
+    // 只比较 pathname 会让 /censored、/censored?owned=1、/censored?magnet=1
+    // 同时点亮，所以要把 query 一起纳入判断。
+    function normPath(p) {
+        return (p || '/').replace(/\/+$/, '') || '/';
+    }
+
+    // 纯展示类参数，不参与“当前是哪个导航项”的判断
+    var PAGING_KEYS = { page: 1, sort: 1, order: 1, q: 1 };
+
+    var curPath = normPath(window.location.pathname);
+    var curSearch = new URLSearchParams(window.location.search);
+
+    function isActive(href) {
+        var parts = href.split('?');
+        if (normPath(parts[0]) !== curPath) {
+            return false;
+        }
+        var want = new URLSearchParams(parts[1] || '');
+        var matched = true;
+        want.forEach(function (v, k) {
+            if (curSearch.get(k) !== v) {
+                matched = false;
+            }
+        });
+        if (!matched) {
+            return false;
+        }
+        if (!parts[1]) {
+            // 不带筛选条件的链接（如 /censored），只有当前 URL 也没有筛选条件时才高亮
+            var hasFilter = false;
+            curSearch.forEach(function (v, k) {
+                if (!PAGING_KEYS[k]) {
+                    hasFilter = true;
+                }
+            });
+            return !hasFilter;
+        }
+        return true;
+    }
+
+    $('.navbar-nav li a').each(function () {
         var href = $(this).attr('href');
-        if (href && path === href.split('?')[0]) {
+        if (!href || href.charAt(0) !== '/') {
+            return;
+        }
+        if (isActive(href)) {
             $(this).parent().addClass('active');
         }
     });
