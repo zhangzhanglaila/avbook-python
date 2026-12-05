@@ -31,7 +31,7 @@ mysql_data/
 app/static/imgcache/
 
 # 数据库导出目录：新增的 dump 一律不入库（历史文件仍被追踪）
-backups/
+backups/*.sql
 logs/
 
 # 镜像到本地的封面/样例图/头像（体积大，不入库）
