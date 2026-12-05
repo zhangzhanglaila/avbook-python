@@ -5,8 +5,8 @@ from bs4 import BeautifulSoup
 from app.crawlers.base import BaseCrawler
 from app.crawlers.fieldmap import NameMapper, h16, cover_to_dmm
 from app.models import (
-    JavbusMagnet, JavbusStar, AvmooMovie,
-    AvmooDirector, AvmooStudio, AvmooLabel, AvmooSeries, AvmooGenre, AvmooStar,
+    JavbusMagnet, JavbusStar, Movie,
+    Director, Studio, Label, Series, Genre, Star,
 )
 
 
@@ -420,9 +420,9 @@ class JavbusCrawler(BaseCrawler):
         return magnets
 
     def _upsert_avmoo(self, data: dict, censored_id: str = "") -> bool:
-        """把 JavBus 抓到的影片写进影片主表 avbook_avmoo_movie。
+        """把 JavBus 抓到的影片写进影片主表 avbook_movie。
 
-        以前 JavBus 的片单独写 avbook_javbus_movie，和 avmoo 那张表 98.6% 重叠，
+        以前 JavBus 的片单独写 avbook_legacy_javbus_movie，和 avmoo 那张表 98.6% 重叠，
         等于同一部片存两遍。现在统一写一张表，JavBus 变纯补充源：
           已有记录 —— 只补空字段，绝不覆盖 avmoo 抓到的值
           没有记录 —— 整条插入（javbus 独有片，比如 avmoo 缺失的 2026-06 那批）
@@ -435,22 +435,22 @@ class JavbusCrawler(BaseCrawler):
         gid = (data.get("gid") or "").strip()
         row = None
         if gid:
-            row = self.db.query(AvmooMovie).filter(AvmooMovie.gid == gid).first()
+            row = self.db.query(Movie).filter(Movie.gid == gid).first()
         if row is None:
-            row = self.db.query(AvmooMovie).filter(AvmooMovie.censored_id == cid).first()
+            row = self.db.query(Movie).filter(Movie.censored_id == cid).first()
 
         mapper = NameMapper(self.db)
-        genre = mapper.codes(AvmooGenre, data.get("Genre", ""))
-        stars = mapper.codes(AvmooStar, data.get("JAV_Idols", ""))
+        genre = mapper.codes(Genre, data.get("Genre", ""))
+        stars = mapper.codes(Star, data.get("JAV_Idols", ""))
 
         if row is not None:
             if gid and not row.gid:
                 row.gid = gid
             for model, attr, key in (
-                (AvmooDirector, "Director", "Director"),
-                (AvmooStudio, "Studio", "Studio"),
-                (AvmooLabel, "Label", "Label"),
-                (AvmooSeries, "Series", "Series"),
+                (Director, "Director", "Director"),
+                (Studio, "Studio", "Studio"),
+                (Label, "Label", "Label"),
+                (Series, "Series", "Series"),
             ):
                 if data.get(key) and not getattr(row, attr):
                     code = mapper.code(model, data[key])
@@ -473,12 +473,12 @@ class JavbusCrawler(BaseCrawler):
 
         # 新片：code_36 用番号哈希稳定生成，code_10 用发行日期保证排序靠前
         code36 = h16(f"javbus:{cid}")
-        if self.db.query(AvmooMovie).filter(AvmooMovie.code_36 == code36).first():
+        if self.db.query(Movie).filter(Movie.code_36 == code36).first():
             code36 = h16(f"javbus2:{cid}")
         digits = (data.get("release_date") or "").replace("-", "")
         code10 = int(digits) if digits.isdigit() and len(digits) == 8 else int(code36[:6], 16)
 
-        self.db.add(AvmooMovie(
+        self.db.add(Movie(
             code_36=code36,
             code_10=code10,
             censored_id=cid,
@@ -486,10 +486,10 @@ class JavbusCrawler(BaseCrawler):
             movie_pic_cover=cover_to_dmm(data.get("movie_pic_cover", "")),
             release_date=data.get("release_date", "") or "",
             movie_length=data.get("movie_length", "") or "",
-            Director=mapper.code(AvmooDirector, data.get("Director", "")),
-            Studio=mapper.code(AvmooStudio, data.get("Studio", "")),
-            Label=mapper.code(AvmooLabel, data.get("Label", "")),
-            Series=mapper.code(AvmooSeries, data.get("Series", "")),
+            Director=mapper.code(Director, data.get("Director", "")),
+            Studio=mapper.code(Studio, data.get("Studio", "")),
+            Label=mapper.code(Label, data.get("Label", "")),
+            Series=mapper.code(Series, data.get("Series", "")),
             Genre=genre,
             JAV_Idols=stars,
             sample_dmm=data.get("sample_dmm", "") or "0",
@@ -499,8 +499,8 @@ class JavbusCrawler(BaseCrawler):
 
     async def _crawl_single(self, censored_id: str, avmoo_code_36: str = "") -> dict | None:
         """爬取单部影片+磁力，返回 movie_data 或 None"""
-        existing = self.db.query(AvmooMovie).filter(
-            AvmooMovie.censored_id == censored_id
+        existing = self.db.query(Movie).filter(
+            Movie.censored_id == censored_id
         ).first()
 
         existing_magnet = self.db.query(JavbusMagnet).filter(
@@ -531,7 +531,7 @@ class JavbusCrawler(BaseCrawler):
         # 提取磁力数据
         magnets = movie_data.pop("_magnets_from_page", [])
 
-        # 统一写影片主表，不再单独维护 avbook_javbus_movie
+        # 统一写影片主表，不再单独维护 avbook_legacy_javbus_movie
         self._upsert_avmoo(movie_data, censored_id)
         self.db.commit()
         if not magnets:
@@ -558,7 +558,7 @@ class JavbusCrawler(BaseCrawler):
 
     def _sync_movie_flags(self, censored_id: str):
         """同步磁力链接的 HD/字幕标记到影片表"""
-        movie = self.db.query(AvmooMovie).filter(AvmooMovie.censored_id == censored_id).first()
+        movie = self.db.query(Movie).filter(Movie.censored_id == censored_id).first()
         if not movie:
             return
         magnets = self.db.query(JavbusMagnet).filter(JavbusMagnet.censored_id == censored_id).all()
@@ -633,7 +633,7 @@ class JavbusCrawler(BaseCrawler):
 
     async def run_for_avmoo(self, max_count: int = 10, code_36_list: list[str] | None = None):
         """根据 AVMOO 已有影片的番号，去 JavBus 爬取对应的磁力链接"""
-        from app.models import AvmooMovie
+        from app.models import Movie
 
         if max_count and max_count > 0:
             self._emit(f"[JavBus] 根据 AVMOO 影片爬取磁力，最大 {max_count} 条")
@@ -646,12 +646,12 @@ class JavbusCrawler(BaseCrawler):
             self.base_url = f"https://{self.host}/"
 
         self._emit("[JavBus] 正在读取 AVMOO 影片列表...")
-        query = self.db.query(AvmooMovie).filter(
-            AvmooMovie.censored_id.isnot(None),
-            AvmooMovie.censored_id != ""
+        query = self.db.query(Movie).filter(
+            Movie.censored_id.isnot(None),
+            Movie.censored_id != ""
         )
         if code_36_list:
-            query = query.filter(AvmooMovie.code_36.in_(code_36_list))
+            query = query.filter(Movie.code_36.in_(code_36_list))
         avmoo_movies = query.all()
 
         self._emit("[JavBus] 正在读取磁力索引...")

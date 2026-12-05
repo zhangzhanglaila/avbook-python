@@ -3,7 +3,7 @@ import os
 
 from app.crawlers.javbus import JavbusCrawler
 from app.crawlers.star_movies import StarMoviesCrawler
-from app.models import AvmooMovie, AvmooStar
+from app.models import Movie, Star
 
 
 DEFAULT_FEMALE_ON_TOP_GENRE_IDS = ["8cb503f3126ac8dd", "qmnrjgn"]
@@ -48,8 +48,8 @@ class PriorityCrawler:
     def _local_genre_movie_ids(self, crawler: StarMoviesCrawler, genre_ids: list[str], limit: int | None) -> list[str]:
         movie_ids: set[str] = set()
         for genre_id in genre_ids:
-            rows = crawler.db.query(AvmooMovie.code_36).filter(
-                AvmooMovie.Genre.like(f"%[{genre_id}]%")
+            rows = crawler.db.query(Movie.code_36).filter(
+                Movie.Genre.like(f"%[{genre_id}]%")
             ).all()
             for row in rows:
                 movie_ids.add(row[0])
@@ -62,10 +62,10 @@ class PriorityCrawler:
         if not star_names:
             return []
 
-        stars = crawler.db.query(AvmooStar).filter(AvmooStar.star_name.in_(star_names)).all()
+        stars = crawler.db.query(Star).filter(Star.star_name.in_(star_names)).all()
         for star in stars:
-            rows = crawler.db.query(AvmooMovie.code_36).filter(
-                AvmooMovie.JAV_Idols.like(f"%[{star.code_36}]%")
+            rows = crawler.db.query(Movie.code_36).filter(
+                Movie.JAV_Idols.like(f"%[{star.code_36}]%")
             ).all()
             for row in rows:
                 movie_ids.add(row[0])

@@ -55,8 +55,8 @@ async def main():
         from app.crawlers.avmoo import AvmooCrawler
         crawler = AvmooCrawler()
     elif crawler_type == "avmoo_genre":
-        from app.crawlers.avmoo_genre import AvmooGenreCrawler
-        crawler = AvmooGenreCrawler()
+        from app.crawlers.avmoo_genre import GenreCrawler
+        crawler = GenreCrawler()
     elif crawler_type == "javbus":
         from app.crawlers.javbus import JavbusCrawler
         crawler = JavbusCrawler()

@@ -2,9 +2,9 @@ import sys
 from sqlalchemy import text
 from app.database import engine, Base
 from app.models import (
-    AvmooMovie, AvmooStar, AvmooDirector, AvmooStudio,
-    AvmooLabel, AvmooSeries, AvmooGenre,
-    JavbusMovie, JavbusMagnet,
+    Movie, Star, Director, Studio,
+    Label, Series, Genre,
+    LegacyJavbusMovie, JavbusMagnet,
     JavlibMovie, JavbusStar, JavlibGenre, Crawler404,
 )
 

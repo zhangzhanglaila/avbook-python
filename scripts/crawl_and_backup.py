@@ -15,7 +15,7 @@ def get_counts():
     result = subprocess.run(
         ["docker", "exec", "avbook-python-mysql-1", "mysql", "-u", "root", "-pavbook123",
          "avbook", "-e", 
-         "SELECT (SELECT COUNT(*) FROM avbook_avmoo_movie), (SELECT COUNT(*) FROM avbook_javbus_magnet);",
+         "SELECT (SELECT COUNT(*) FROM avbook_movie), (SELECT COUNT(*) FROM avbook_javbus_magnet);",
          "-N", "--batch"],
         capture_output=True, text=True, timeout=30
     )

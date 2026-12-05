@@ -31,7 +31,7 @@ def main():
     # 找出所有重复的 censored_id
     with engine.connect() as conn:
         rows = conn.execute(text("""
-            SELECT censored_id FROM avbook_avmoo_movie
+            SELECT censored_id FROM avbook_movie
             GROUP BY censored_id HAVING COUNT(*) > 1
         """)).fetchall()
         duplicates = [r[0] for r in rows]
@@ -44,7 +44,7 @@ def main():
     for cid in duplicates:
         with engine.connect() as conn:
             entries = conn.execute(text(
-                "SELECT code_36, movie_pic_cover FROM avbook_avmoo_movie WHERE censored_id = :cid ORDER BY code_10 DESC"
+                "SELECT code_36, movie_pic_cover FROM avbook_movie WHERE censored_id = :cid ORDER BY code_10 DESC"
             ), {"cid": cid}).fetchall()
 
         # 检测每条的封面图
@@ -78,7 +78,7 @@ def main():
         engine2 = create_engine(DB_URL)
         with engine2.connect() as conn:
             for code_36 in to_delete:
-                conn.execute(text("DELETE FROM avbook_avmoo_movie WHERE code_36 = :id"), {"id": code_36})
+                conn.execute(text("DELETE FROM avbook_movie WHERE code_36 = :id"), {"id": code_36})
             conn.commit()
         print(f"已删除 {len(to_delete)} 条重复记录", flush=True)
     else:

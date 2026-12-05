@@ -13,13 +13,13 @@ with engine.connect() as conn:
     # 找出所有重复 censored_id 中封面路径较短的条目
     rows = conn.execute(text("""
         SELECT a.code_36, a.censored_id, a.movie_pic_cover
-        FROM avbook_avmoo_movie a
+        FROM avbook_movie a
         WHERE a.censored_id IN (
-            SELECT censored_id FROM avbook_avmoo_movie
+            SELECT censored_id FROM avbook_movie
             GROUP BY censored_id HAVING COUNT(*) > 1
         )
         AND EXISTS (
-            SELECT 1 FROM avbook_avmoo_movie b
+            SELECT 1 FROM avbook_movie b
             WHERE b.censored_id = a.censored_id
             AND b.code_36 != a.code_36
             AND LENGTH(b.movie_pic_cover) > LENGTH(a.movie_pic_cover)
@@ -33,7 +33,7 @@ with engine.connect() as conn:
 
     if rows:
         for code_36, cid, cover in rows:
-            conn.execute(text("DELETE FROM avbook_avmoo_movie WHERE code_36 = :id"), {"id": code_36})
+            conn.execute(text("DELETE FROM avbook_movie WHERE code_36 = :id"), {"id": code_36})
         conn.commit()
         print(f"\n已删除 {len(rows)} 条", flush=True)
     else:

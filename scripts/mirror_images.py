@@ -27,7 +27,7 @@ CST = timezone(timedelta(hours=8))
 from sqlalchemy import func, text
 
 from app.database import SessionLocal
-from app.models import AvmooMovie, AvmooStar
+from app.models import Movie, Star
 from app.routers.img import _fetch, build_url
 
 BASE = os.path.join("app", "static", "local")
@@ -54,7 +54,7 @@ def load_actress_index() -> dict:
 PAGE = 200
 
 
-def sample_urls(movie: AvmooMovie, probe_max: int = 0) -> list[str]:
+def sample_urls(movie: Movie, probe_max: int = 0) -> list[str]:
     """按老规则拼出 DMM 样例图相对路径。
 
     sample_dmm == '0' 表示「不知道有几张」。这多半不是源站没有图，而是新版
@@ -79,7 +79,7 @@ def sample_urls(movie: AvmooMovie, probe_max: int = 0) -> list[str]:
     return [f"digital/video/{cover}jp-{i}.jpg" for i in range(1, n + 1)]
 
 
-def star_pic_url(star: AvmooStar) -> str:
+def star_pic_url(star: Star) -> str:
     pic = (star.star_pic or "").strip()
     if pic and "nowprinting" not in pic:
         return pic
@@ -193,9 +193,9 @@ class Mirror:
     # ---------- 封面 ----------
     async def mirror_covers(self, limit: int = 0):
         self._reset_stats()
-        base = self.db.query(AvmooMovie).filter(
-            AvmooMovie.movie_pic_cover.isnot(None),
-            AvmooMovie.movie_pic_cover != "",
+        base = self.db.query(Movie).filter(
+            Movie.movie_pic_cover.isnot(None),
+            Movie.movie_pic_cover != "",
         )
         total = base.count()
         print(f"[封面] 待处理 {total} 部，并发 {self.workers}", flush=True)
@@ -204,7 +204,7 @@ class Mirror:
         offset = 0
         while True:
             # 分页而非长游标：每页查完就结束事务，避免 "Lost connection during query"
-            rows = (base.order_by(AvmooMovie.code_10.desc(), AvmooMovie.code_36)
+            rows = (base.order_by(Movie.code_10.desc(), Movie.code_36)
                     .offset(offset).limit(PAGE).all())  # 新片优先，首页最快生效
             if not rows:
                 break
@@ -230,10 +230,10 @@ class Mirror:
         self._reset_stats()
         # 索引可能刚被 build_actress_index.py 重新生成，这里重读一次
         self.actress_files = load_actress_index()
-        base = self.db.query(AvmooStar).filter(
+        base = self.db.query(Star).filter(
             or_(
-                (AvmooStar.star_pic.isnot(None)) & (AvmooStar.star_pic != ""),
-                (AvmooStar.javbus_star_id.isnot(None)) & (AvmooStar.javbus_star_id != ""),
+                (Star.star_pic.isnot(None)) & (Star.star_pic != ""),
+                (Star.javbus_star_id.isnot(None)) & (Star.javbus_star_id != ""),
             )
         )
         total = base.count()
@@ -242,7 +242,7 @@ class Mirror:
         done = 0
         offset = 0
         while True:
-            rows = base.order_by(AvmooStar.code_36).offset(offset).limit(PAGE).all()
+            rows = base.order_by(Star.code_36).offset(offset).limit(PAGE).all()
             if not rows:
                 break
             offset += len(rows)
@@ -266,19 +266,19 @@ class Mirror:
     # ---------- 样例图 ----------
     async def mirror_samples(self, limit: int = 0, probe_zero: bool = False):
         self._reset_stats()
-        base = self.db.query(AvmooMovie).filter(
-            AvmooMovie.sample_dmm.isnot(None),
-            AvmooMovie.sample_dmm != "",
-            AvmooMovie.movie_pic_cover.isnot(None),
+        base = self.db.query(Movie).filter(
+            Movie.sample_dmm.isnot(None),
+            Movie.sample_dmm != "",
+            Movie.movie_pic_cover.isnot(None),
         )
         if probe_zero:
             # 只挑张数未知的：这些不是没图，是爬虫没解析到张数，需要探测。
             # 另外只处理新编码（7 位 base36）——旧编码的片在新站已经 404，
             # DMM 上的 jp-N 全尺寸图也基本下架了，探测它们纯属浪费请求。
-            base = base.filter(AvmooMovie.sample_dmm == "0")
-            base = base.filter(func.length(AvmooMovie.code_36) != 16)
+            base = base.filter(Movie.sample_dmm == "0")
+            base = base.filter(func.length(Movie.code_36) != 16)
         else:
-            base = base.filter(AvmooMovie.sample_dmm != "0")
+            base = base.filter(Movie.sample_dmm != "0")
         total = base.count()
         probe_max = 20 if probe_zero else 0
         print(f"[样例] 待处理 {total} 部影片（按发布日期倒序，新片有图概率高）"
@@ -289,8 +289,8 @@ class Mirror:
         while True:
             # 注意：code_10 是 hex 主键，排序等同随机，第一批会全撞上没有
             # 样例图的老片（DMM 已跳 now_printing），必须按发布日期排
-            rows = (base.order_by(AvmooMovie.release_date.desc(),
-                                  AvmooMovie.code_36)
+            rows = (base.order_by(Movie.release_date.desc(),
+                                  Movie.code_36)
                     .offset(offset).limit(50).all())
             if not rows:
                 break
@@ -352,7 +352,7 @@ class Mirror:
                     pass
                 continue
             res = self.db.execute(
-                text("UPDATE avbook_avmoo_movie SET sample_dmm = :n "
+                text("UPDATE avbook_movie SET sample_dmm = :n "
                      "WHERE censored_id = :c AND sample_dmm = '0'"),
                 {"n": str(n), "c": cid})
             updated += res.rowcount or 0

@@ -4,7 +4,7 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 from sqlalchemy import func
 from app.database import get_db
-from app.models import AvmooMovie, AvmooStar, AvmooGenre, AvmooDirector, AvmooStudio, AvmooLabel, AvmooSeries, JavbusMovie, JavbusMagnet, JavlibMovie, FavoriteCategory, FavoriteMovie
+from app.models import Movie, Star, Genre, Director, Studio, Label, Series, LegacyJavbusMovie, JavbusMagnet, JavlibMovie, FavoriteCategory, FavoriteMovie
 
 router = APIRouter()
 templates = Jinja2Templates(directory="app/templates")
@@ -37,7 +37,7 @@ async def movie_list(
     favorite: int = Query(0, alias="favorite"),
 ):
     per_page = 30
-    query = db.query(AvmooMovie)
+    query = db.query(Movie)
 
     # 按收藏夹分类筛选
     fav_cat = request.query_params.get("fav_cat", "")
@@ -47,80 +47,80 @@ async def movie_list(
         if fav_cat_info:
             fav_codes = [fm.code_36 for fm in db.query(FavoriteMovie).filter(FavoriteMovie.category_id == int(fav_cat)).all()]
             if fav_codes:
-                query = query.filter(AvmooMovie.code_36.in_(fav_codes))
+                query = query.filter(Movie.code_36.in_(fav_codes))
             else:
-                query = query.filter(AvmooMovie.code_36 == "none")  # 空结果
+                query = query.filter(Movie.code_36 == "none")  # 空结果
 
     # 按分类筛选（兼容新旧格式）
     gc = request.query_params.get("gc", "")
     genre_info = None
     if gc:
-        genre_info = db.query(AvmooGenre).filter(AvmooGenre.genre_code == gc).first()
+        genre_info = db.query(Genre).filter(Genre.genre_code == gc).first()
         if genre_info:
             # 找同名类型的其他 code（新旧格式）
-            same_name_genres = db.query(AvmooGenre).filter(AvmooGenre.genre_dsce == genre_info.genre_dsce).all()
+            same_name_genres = db.query(Genre).filter(Genre.genre_dsce == genre_info.genre_dsce).all()
             genre_codes = [g.genre_code for g in same_name_genres]
             if gc not in genre_codes:
                 genre_codes.append(gc)
             from sqlalchemy import or_
-            genre_conditions = [AvmooMovie.Genre.like(f"%{code}%") for code in genre_codes]
+            genre_conditions = [Movie.Genre.like(f"%{code}%") for code in genre_codes]
             query = query.filter(or_(*genre_conditions))
 
     # 按演员筛选
     star_id = request.query_params.get("st", "")
     star_info = None
     if star_id:
-        star_info = db.query(AvmooStar).filter(AvmooStar.code_36 == star_id).first()
+        star_info = db.query(Star).filter(Star.code_36 == star_id).first()
         if star_info:
-            query = query.filter(AvmooMovie.JAV_Idols.ilike(f"%{star_id}%"))
+            query = query.filter(Movie.JAV_Idols.ilike(f"%{star_id}%"))
 
     # 单体/多人筛选
     if solo == "1":
-        query = query.filter(~AvmooMovie.JAV_Idols.like('%][%'))
+        query = query.filter(~Movie.JAV_Idols.like('%][%'))
     elif solo == "2":
-        query = query.filter(AvmooMovie.JAV_Idols.like('%][%'))
+        query = query.filter(Movie.JAV_Idols.like('%][%'))
 
     # 按罩杯筛选
     cup = request.query_params.get("cup", "")
     if cup:
-        cup_stars = db.query(AvmooStar.code_36).filter(AvmooStar.star_cupsize == cup).all()
+        cup_stars = db.query(Star.code_36).filter(Star.star_cupsize == cup).all()
         cup_star_ids = [s[0] for s in cup_stars if s[0]]
         if cup_star_ids:
             from sqlalchemy import or_
-            cup_conditions = [AvmooMovie.JAV_Idols.like(f"%{sid}%") for sid in cup_star_ids]
+            cup_conditions = [Movie.JAV_Idols.like(f"%{sid}%") for sid in cup_star_ids]
             query = query.filter(or_(*cup_conditions))
         else:
-            query = query.filter(AvmooMovie.code_36 == "none")
+            query = query.filter(Movie.code_36 == "none")
 
     # 有磁力筛选
     if magnet:
         from app.models import JavbusMagnet
         magnet_ids = db.query(JavbusMagnet.censored_id).distinct().all()
         magnet_cids = [m[0] for m in magnet_ids if m[0]]
-        query = query.filter(AvmooMovie.censored_id.in_(magnet_cids))
+        query = query.filter(Movie.censored_id.in_(magnet_cids))
 
     if search:
         query = query.filter(
-            AvmooMovie.censored_id.ilike(f"%{search}%")
-            | AvmooMovie.movie_title.ilike(f"%{search}%")
+            Movie.censored_id.ilike(f"%{search}%")
+            | Movie.movie_title.ilike(f"%{search}%")
         )
     if hd:
-        query = query.filter(AvmooMovie.have_hd == 1)
+        query = query.filter(Movie.have_hd == 1)
     if sub:
-        query = query.filter(AvmooMovie.have_sub == 1)
+        query = query.filter(Movie.have_sub == 1)
     if owned:
-        query = query.filter(AvmooMovie.owned == 1)
+        query = query.filter(Movie.owned == 1)
     if favorite:
-        query = query.filter(AvmooMovie.favorite >= 6)
+        query = query.filter(Movie.favorite >= 6)
 
     total = query.count()
     # 按发行日期倒序（最新在前）。原来的 order_by(code_10) 用的是
     # int(movie_id[:6],16) 或 hash(movie_id)%1000000，跟日期毫无关系，
     # 列表看起来是乱序的。同日再按番号/内部 ID 兜底，保证翻页稳定。
     movies = query.order_by(
-        AvmooMovie.release_date.desc(),
-        AvmooMovie.censored_id.desc(),
-        AvmooMovie.code_36.desc(),
+        Movie.release_date.desc(),
+        Movie.censored_id.desc(),
+        Movie.code_36.desc(),
     ).offset((page - 1) * per_page).limit(per_page).all()
     total_pages = (total + per_page - 1) // per_page
 
@@ -163,7 +163,7 @@ async def movie_detail(
     censored_id: str = Query(..., alias="censored_id"),
     db: Session = Depends(get_db),
 ):
-    movie = db.query(AvmooMovie).filter(AvmooMovie.censored_id == censored_id).first()
+    movie = db.query(Movie).filter(Movie.censored_id == censored_id).first()
     if not movie:
         return HTMLResponse(content="影片未找到", status_code=404)
 
@@ -178,22 +178,22 @@ async def movie_detail(
     javlib = db.query(JavlibMovie).filter(JavlibMovie.censored_id == censored_id).first()
 
     # 获取导演、制作商、发行商、系列
-    director = db.query(AvmooDirector).filter(AvmooDirector.code_36 == movie.Director).first() if movie.Director else None
-    studio = db.query(AvmooStudio).filter(AvmooStudio.code_36 == movie.Studio).first() if movie.Studio else None
-    label = db.query(AvmooLabel).filter(AvmooLabel.code_36 == movie.Label).first() if movie.Label else None
-    series = db.query(AvmooSeries).filter(AvmooSeries.code_36 == movie.Series).first() if movie.Series else None
+    director = db.query(Director).filter(Director.code_36 == movie.Director).first() if movie.Director else None
+    studio = db.query(Studio).filter(Studio.code_36 == movie.Studio).first() if movie.Studio else None
+    label = db.query(Label).filter(Label.code_36 == movie.Label).first() if movie.Label else None
+    series = db.query(Series).filter(Series.code_36 == movie.Series).first() if movie.Series else None
 
     # 获取类型
     genres = []
     if movie.Genre:
         genre_codes = [g.strip("[]") for g in movie.Genre.split("][") if g.strip("[]")]
-        genres = db.query(AvmooGenre).filter(AvmooGenre.genre_code.in_(genre_codes)).all() if genre_codes else []
+        genres = db.query(Genre).filter(Genre.genre_code.in_(genre_codes)).all() if genre_codes else []
 
     # 获取演员
     stars = []
     if movie.JAV_Idols:
         star_codes = [s.strip("[]") for s in movie.JAV_Idols.split("][") if s.strip("[]")]
-        stars = db.query(AvmooStar).filter(AvmooStar.code_36.in_(star_codes)).all() if star_codes else []
+        stars = db.query(Star).filter(Star.code_36.in_(star_codes)).all() if star_codes else []
 
     # 获取同类影片（按类型匹配度排序，优先匹配多个类型）
     related = []
@@ -202,17 +202,17 @@ async def movie_detail(
         if genre_codes:
             match_codes = genre_codes[:3]
             conditions = [
-                AvmooMovie.code_36 != movie.code_36,
-                AvmooMovie.censored_id != movie.censored_id,
+                Movie.code_36 != movie.code_36,
+                Movie.censored_id != movie.censored_id,
             ]
             for gc in match_codes:
-                conditions.append(AvmooMovie.Genre.ilike(f"%{gc}%"))
+                conditions.append(Movie.Genre.ilike(f"%{gc}%"))
             from sqlalchemy import case
             match_score = sum(
-                case((AvmooMovie.Genre.ilike(f"%{gc}%"), 1), else_=0) for gc in match_codes
+                case((Movie.Genre.ilike(f"%{gc}%"), 1), else_=0) for gc in match_codes
             )
-            related = db.query(AvmooMovie).filter(*conditions).order_by(
-                match_score.desc(), AvmooMovie.code_10.desc()
+            related = db.query(Movie).filter(*conditions).order_by(
+                match_score.desc(), Movie.code_10.desc()
             ).limit(10).all()
 
     # 生成样品图 URL：本地镜像过的优先（源站挂了也能看），否则回源拼 DMM 路径
@@ -262,15 +262,15 @@ async def actresses_list(
     age: str = Query("", alias="age"),
 ):
     per_page = 42
-    query = db.query(AvmooStar).filter(
-        AvmooStar.star_pic.isnot(None),
-        AvmooStar.star_pic != "",
-        AvmooStar.star_pic.notlike("%nowprinting%"),
+    query = db.query(Star).filter(
+        Star.star_pic.isnot(None),
+        Star.star_pic != "",
+        Star.star_pic.notlike("%nowprinting%"),
     )
 
     # 罩杯筛选
     if cup:
-        query = query.filter(AvmooStar.star_cupsize == cup)
+        query = query.filter(Star.star_cupsize == cup)
 
     # 身高筛选
     if height:
@@ -288,32 +288,32 @@ async def actresses_list(
         elif height == "175":
             h_min = 175
         if h_min > 0:
-            query = query.filter(AvmooStar.star_height >= h_min)
+            query = query.filter(Star.star_height >= h_min)
         if h_max < 999:
-            query = query.filter(AvmooStar.star_height <= h_max)
+            query = query.filter(Star.star_height <= h_max)
 
     # 年龄筛选
     if age:
         from datetime import datetime
         current_year = datetime.now().year
         if age == "20":
-            query = query.filter(AvmooStar.star_age < 25)
+            query = query.filter(Star.star_age < 25)
         elif age == "25":
-            query = query.filter(AvmooStar.star_age >= 25, AvmooStar.star_age < 30)
+            query = query.filter(Star.star_age >= 25, Star.star_age < 30)
         elif age == "30":
-            query = query.filter(AvmooStar.star_age >= 30, AvmooStar.star_age < 35)
+            query = query.filter(Star.star_age >= 30, Star.star_age < 35)
         elif age == "35":
-            query = query.filter(AvmooStar.star_age >= 35, AvmooStar.star_age < 40)
+            query = query.filter(Star.star_age >= 35, Star.star_age < 40)
         elif age == "40":
-            query = query.filter(AvmooStar.star_age >= 40)
+            query = query.filter(Star.star_age >= 40)
 
     # 排序 - 按影片数用预计算的 movie_count 列（带索引），不再 join 影片表
     if sort == "videos":
-        query = query.order_by(AvmooStar.movie_count.desc(), AvmooStar.star_name.asc())
+        query = query.order_by(Star.movie_count.desc(), Star.star_name.asc())
     elif sort == "height":
-        query = query.order_by(func.coalesce(AvmooStar.star_height, 0).desc(), AvmooStar.star_name.asc())
+        query = query.order_by(func.coalesce(Star.star_height, 0).desc(), Star.star_name.asc())
     else:
-        query = query.order_by(AvmooStar.star_name.asc())
+        query = query.order_by(Star.star_name.asc())
 
     total = query.count()
     stars = query.offset((page - 1) * per_page).limit(per_page).all()
@@ -341,7 +341,7 @@ async def genre_page(
     request: Request,
     db: Session = Depends(get_db),
 ):
-    genres = db.query(AvmooGenre).all()
+    genres = db.query(Genre).all()
     # 按大类分组
     category_order = ["主題", "角色", "服裝", "體型", "行為", "玩法", "類別"]
     grouped = {cat: [] for cat in category_order}
@@ -364,8 +364,8 @@ async def crawler_page(
     db: Session = Depends(get_db),
 ):
     stats = {
-        "avmoo_movie": db.query(func.count(AvmooMovie.code_36)).scalar(),
-        "avmoo_star": db.query(func.count(AvmooStar.code_36)).scalar(),
+        "avmoo_movie": db.query(func.count(Movie.code_36)).scalar(),
+        "avmoo_star": db.query(func.count(Star.code_36)).scalar(),
         "javbus_magnet": db.query(func.count(JavbusMagnet.magnet_xt)).scalar(),
         "javlib_movie": db.query(func.count(JavlibMovie.code_36)).scalar(),
     }
@@ -391,17 +391,17 @@ async def favorites_page(
             fm_list = db.query(FavoriteMovie).filter(FavoriteMovie.category_id == cat_id).all()
             codes = [fm.code_36 for fm in fm_list]
             if codes:
-                movies = db.query(AvmooMovie).filter(AvmooMovie.code_36.in_(codes)).order_by(AvmooMovie.code_10.desc()).all()
+                movies = db.query(Movie).filter(Movie.code_36.in_(codes)).order_by(Movie.code_10.desc()).all()
     else:
         # 显示所有有评分的影片 + 所有在分类中的影片
         from sqlalchemy import or_
         cat_codes = [fm.code_36 for fm in db.query(FavoriteMovie.code_36).distinct().all()]
         if cat_codes:
-            movies = db.query(AvmooMovie).filter(
-                or_(AvmooMovie.favorite >= 6, AvmooMovie.code_36.in_(cat_codes))
-            ).order_by(AvmooMovie.favorite.desc()).all()
+            movies = db.query(Movie).filter(
+                or_(Movie.favorite >= 6, Movie.code_36.in_(cat_codes))
+            ).order_by(Movie.favorite.desc()).all()
         else:
-            movies = db.query(AvmooMovie).filter(AvmooMovie.favorite >= 6).order_by(AvmooMovie.favorite.desc()).all()
+            movies = db.query(Movie).filter(Movie.favorite >= 6).order_by(Movie.favorite.desc()).all()
 
     # 每个分类的影片数
     cat_counts = {}

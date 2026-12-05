@@ -5,8 +5,8 @@ from bs4 import BeautifulSoup
 from app.crawlers.base import BaseCrawler, count_sample_images
 from app.crawlers.dedup import upsert_movie
 from app.models import (
-    AvmooMovie, AvmooStar, AvmooDirector, AvmooStudio,
-    AvmooLabel, AvmooSeries, AvmooGenre, Crawler404
+    Movie, Star, Director, Studio,
+    Label, Series, Genre, Crawler404
 )
 
 
@@ -402,8 +402,8 @@ class AvmooCrawler(BaseCrawler):
                     break
 
                 # 检查是否已存在
-                existing = self.db.query(AvmooMovie).filter(
-                    AvmooMovie.code_36 == movie_id
+                existing = self.db.query(Movie).filter(
+                    Movie.code_36 == movie_id
                 ).first()
                 if existing:
                     self.log.append(f"[AVMOO] 跳过已存在: {movie_id}")
@@ -413,7 +413,7 @@ class AvmooCrawler(BaseCrawler):
                 if not data:
                     # 记录 404（忽略重复）
                     try:
-                        not_found = Crawler404(intable_name="avbook_avmoo_movie", code_36=movie_id)
+                        not_found = Crawler404(intable_name="avbook_movie", code_36=movie_id)
                         self.db.merge(not_found)
                         self.db.commit()
                     except Exception:
@@ -423,7 +423,7 @@ class AvmooCrawler(BaseCrawler):
                 try:
                     # 1. 保存导演（含名称）
                     if data.get('Director'):
-                        director = AvmooDirector(
+                        director = Director(
                             code_36=data['Director'],
                             code_10=int(data['Director'][:6], 16),
                             director_name=data.get('Director_name', '')
@@ -432,7 +432,7 @@ class AvmooCrawler(BaseCrawler):
 
                     # 2. 保存片商（含名称）
                     if data.get('Studio'):
-                        studio = AvmooStudio(
+                        studio = Studio(
                             code_36=data['Studio'],
                             code_10=int(data['Studio'][:6], 16),
                             studio_name=data.get('Studio_name', '')
@@ -441,7 +441,7 @@ class AvmooCrawler(BaseCrawler):
 
                     # 3. 保存发行商（含名称）
                     if data.get('Label'):
-                        label = AvmooLabel(
+                        label = Label(
                             code_36=data['Label'],
                             code_10=int(data['Label'][:6], 16),
                             label_name=data.get('Label_name', '')
@@ -450,7 +450,7 @@ class AvmooCrawler(BaseCrawler):
 
                     # 4. 保存系列（含名称）
                     if data.get('Series'):
-                        series = AvmooSeries(
+                        series = Series(
                             code_36=data['Series'],
                             code_10=int(data['Series'][:6], 16),
                             series_name=data.get('Series_name', '')
@@ -460,24 +460,24 @@ class AvmooCrawler(BaseCrawler):
                     # 5. 保存类别
                     for i, genre_id in enumerate(data.get('Genre_ids', [])):
                         genre_name = data.get('Genre_names', [''])[i] if i < len(data.get('Genre_names', [])) else ''
-                        existing_genre = self.db.query(AvmooGenre).filter(
-                            AvmooGenre.genre_code == genre_id
+                        existing_genre = self.db.query(Genre).filter(
+                            Genre.genre_code == genre_id
                         ).first()
                         if not existing_genre:
-                            genre = AvmooGenre(genre_code=genre_id, genre_dsce=genre_name)
+                            genre = Genre(genre_code=genre_id, genre_dsce=genre_name)
                             self.db.merge(genre)
 
                     # 6. 爬取并保存演员详情
                     for star_id in data.get('Star_ids', []):
-                        existing_star = self.db.query(AvmooStar).filter(
-                            AvmooStar.code_36 == star_id
+                        existing_star = self.db.query(Star).filter(
+                            Star.code_36 == star_id
                         ).first()
                         if existing_star and existing_star.star_name:
                             continue  # 已有完整数据，跳过
 
                         star_data = await self.crawl_star(star_id)
                         if star_data:
-                            star = AvmooStar(**star_data)
+                            star = Star(**star_data)
                             self.db.merge(star)
                         await asyncio.sleep(0.5)
 
@@ -502,7 +502,7 @@ class AvmooCrawler(BaseCrawler):
                     self.db.rollback()
                     self.log.append(f"[AVMOO] 保存失败 {movie_id}: {e}")
                     try:
-                        not_found = Crawler404(intable_name="avbook_avmoo_movie", code_36=movie_id)
+                        not_found = Crawler404(intable_name="avbook_movie", code_36=movie_id)
                         self.db.merge(not_found)
                         self.db.commit()
                     except Exception:

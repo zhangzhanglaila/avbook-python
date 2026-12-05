@@ -6,8 +6,8 @@ from bs4 import BeautifulSoup
 from app.crawlers.base import BaseCrawler, count_sample_images
 from app.crawlers.dedup import upsert_movie
 from app.models import (
-    AvmooMovie, AvmooStar, AvmooDirector, AvmooStudio,
-    AvmooLabel, AvmooSeries, AvmooGenre, Crawler404
+    Movie, Star, Director, Studio,
+    Label, Series, Genre, Crawler404
 )
 
 
@@ -456,7 +456,7 @@ class StarMoviesCrawler(BaseCrawler):
         star_data, page_movie_ids = await self.crawl_actress_all_pages(actress_id)
         if star_data:
             try:
-                self.db.merge(AvmooStar(**star_data))
+                self.db.merge(Star(**star_data))
                 self.db.commit()
                 self.log.append(f"[女优] 保存成功: {star_data['star_name']} | "
                               f"生日:{star_data['star_birthday']} "
@@ -479,25 +479,25 @@ class StarMoviesCrawler(BaseCrawler):
         """保存 AVMOO 影片及其关联基础数据。"""
         try:
             if movie_data.get('Director'):
-                self.db.merge(AvmooDirector(
+                self.db.merge(Director(
                     code_36=movie_data['Director'],
                     code_10=hash(movie_data['Director']) % 1000000,
                     director_name=movie_data.get('Director_name', '')
                 ))
             if movie_data.get('Studio'):
-                self.db.merge(AvmooStudio(
+                self.db.merge(Studio(
                     code_36=movie_data['Studio'],
                     code_10=hash(movie_data['Studio']) % 1000000,
                     studio_name=movie_data.get('Studio_name', '')
                 ))
             if movie_data.get('Label'):
-                self.db.merge(AvmooLabel(
+                self.db.merge(Label(
                     code_36=movie_data['Label'],
                     code_10=hash(movie_data['Label']) % 1000000,
                     label_name=movie_data.get('Label_name', '')
                 ))
             if movie_data.get('Series'):
-                self.db.merge(AvmooSeries(
+                self.db.merge(Series(
                     code_36=movie_data['Series'],
                     code_10=hash(movie_data['Series']) % 1000000,
                     series_name=movie_data.get('Series_name', '')
@@ -505,15 +505,15 @@ class StarMoviesCrawler(BaseCrawler):
 
             for i, gid in enumerate(movie_data.get('Genre_ids', [])):
                 gname = movie_data.get('Genre_names', [''])[i] if i < len(movie_data.get('Genre_names', [])) else ''
-                self.db.merge(AvmooGenre(genre_code=gid, genre_dsce=gname))
+                self.db.merge(Genre(genre_code=gid, genre_dsce=gname))
 
             for sid in movie_data.get('Star_ids', []):
                 try:
-                    existing_star = self.db.query(AvmooStar).filter(AvmooStar.code_36 == sid).first()
+                    existing_star = self.db.query(Star).filter(Star.code_36 == sid).first()
                     if not existing_star or not existing_star.star_name:
                         sd = await self._crawl_star_quick(sid)
                         if sd:
-                            self.db.merge(AvmooStar(**sd))
+                            self.db.merge(Star(**sd))
                         await asyncio.sleep(0.3)
                 except Exception:
                     self.db.rollback()
@@ -547,7 +547,7 @@ class StarMoviesCrawler(BaseCrawler):
 
         for idx, movie_id in enumerate(movie_ids, 1):
             # 跳过已存在
-            existing = self.db.query(AvmooMovie).filter(AvmooMovie.code_36 == movie_id).first()
+            existing = self.db.query(Movie).filter(Movie.code_36 == movie_id).first()
             if existing:
                 skipped += 1
                 continue
@@ -585,13 +585,13 @@ class StarMoviesCrawler(BaseCrawler):
     def get_favorite_star_names(self) -> list[str]:
         """从收藏女优、收藏影片、高分影片中提取演员名称。"""
         star_names = set()
-        movies = self.db.query(AvmooMovie).filter(AvmooMovie.favorite == 10).all()
+        movies = self.db.query(Movie).filter(Movie.favorite == 10).all()
         for movie in movies:
             if not movie.JAV_Idols:
                 continue
             star_codes = [s.strip("[]") for s in movie.JAV_Idols.split("][") if s.strip("[]")]
             for sid in star_codes:
-                star = self.db.query(AvmooStar).filter(AvmooStar.code_36 == sid).first()
+                star = self.db.query(Star).filter(Star.code_36 == sid).first()
                 if star and star.star_name:
                     star_names.add(star.star_name)
         return sorted(star_names)
@@ -676,7 +676,7 @@ class StarMoviesCrawler(BaseCrawler):
                     if movie_limit is not None and len(all_movie_ids) >= movie_limit:
                         break
                     all_movie_ids.add(movie_id)
-                    existing = self.db.query(AvmooMovie).filter(AvmooMovie.code_36 == movie_id).first()
+                    existing = self.db.query(Movie).filter(Movie.code_36 == movie_id).first()
                     if existing:
                         continue
                     movie_data = await self.crawl_movie(movie_id)
@@ -757,9 +757,9 @@ class StarMoviesCrawler(BaseCrawler):
             await self.crawl_actress(name, max_movies_per_star)
             await asyncio.sleep(2)
 
-        from app.models import AvmooMovie, AvmooStar
-        total_movies = self.db.query(AvmooMovie).count()
-        total_stars = self.db.query(AvmooStar).count()
+        from app.models import Movie, Star
+        total_movies = self.db.query(Movie).count()
+        total_stars = self.db.query(Star).count()
         self.log.append(f"\n{'='*50}")
         self.log.append(f"[女优爬虫] 全部完成！数据库：{total_movies} 部影片，{total_stars} 位女优")
 

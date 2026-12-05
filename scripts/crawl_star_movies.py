@@ -84,10 +84,10 @@ async def main() -> None:
         # 演员页只有一页（60 部最新），爬过的再爬一遍通常一部都补不到，
         # 每位却要白花两次演员页请求（flaresolverr 一次 40 秒）。
         # file_num 是爬虫成功抓完演员页后写下的源站片数，>=50 视为已完成。
-        from app.models import AvmooStar
+        from app.models import Star
         done = {row[0] for row in
-                crawler.db.query(AvmooStar.code_36)
-                .filter(AvmooStar.file_num >= 50).all()}
+                crawler.db.query(Star.code_36)
+                .filter(Star.file_num >= 50).all()}
         skipped = [cn for cn, (aid, _jp) in targets.items() if aid in done]
         targets = {cn: v for cn, v in targets.items() if v[0] not in done}
         print(f"跳过已完成 {len(skipped)} 位：{'、'.join(skipped) if skipped else '无'}",
@@ -123,8 +123,8 @@ async def main() -> None:
             # 顺手把演员详情补全
             if star_data:
                 try:
-                    from app.models import AvmooStar
-                    crawler.db.merge(AvmooStar(**star_data))
+                    from app.models import Star
+                    crawler.db.merge(Star(**star_data))
                     crawler.db.commit()
                 except Exception:
                     crawler.db.rollback()

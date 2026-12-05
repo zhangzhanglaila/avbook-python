@@ -199,7 +199,7 @@ def main():
                 " movie_length, Director, Studio, Label, Series, Genre, JAV_Idols,"
                 " sample_dmm, have_mg, have_file, have_hd, have_sub,"
                 " favorite, wanted, watched, owned, visited, code_10")
-        rows = db.execute(text(f"SELECT {cols} FROM avbook_avmoo_movie")).mappings().all()
+        rows = db.execute(text(f"SELECT {cols} FROM avbook_movie")).mappings().all()
         rows = [dict(r) for r in rows]
 
         groups = defaultdict(list)
@@ -237,12 +237,12 @@ def main():
         # (表, 指向 avmoo 的列, 联合主键的另一半列；None 表示该表主键不含这一列、不会冲突)
         rel_tables = {
             "avbook_favorite_movie": ("code_36", "category_id"),
-            "avbook_javbus_movie": ("avmoo_code_36", None),   # 主键是 censored_id，不会撞
+            "avbook_legacy_javbus_movie": ("avmoo_code_36", None),   # 主键是 censored_id，不会撞
             "avbook_crawler_404": ("code_36", "intable_name"),
         }
 
         upd_main = text(
-            "UPDATE avbook_avmoo_movie SET "
+            "UPDATE avbook_movie SET "
             + ", ".join(f"`{f}` = :{f}" for f in
                         FILL_FIELDS + UNION_FIELDS + MAX_FIELDS + ["sample_dmm", "censored_id"])
             + " WHERE code_36 = :main_code"
@@ -270,14 +270,14 @@ def main():
                     ), {"dup": dup, "main": main_row["code_36"]})
                     n_rel += res.rowcount or 0
 
-                db.execute(text("DELETE FROM avbook_avmoo_movie WHERE code_36 = :c"), {"c": dup})
+                db.execute(text("DELETE FROM avbook_movie WHERE code_36 = :c"), {"c": dup})
                 n_deleted += 1
 
         db.commit()
         print(f"\n已写库：合并 {n_merged} 组，删除 {n_deleted} 条，重定向关联 {n_rel} 条")
 
         left = db.execute(text(
-            "SELECT COUNT(*) FROM (SELECT movie_title FROM avbook_avmoo_movie "
+            "SELECT COUNT(*) FROM (SELECT movie_title FROM avbook_movie "
             "GROUP BY movie_title HAVING COUNT(*) > 1) x")).scalar()
         print(f"剩余重复组：{left}")
     finally:

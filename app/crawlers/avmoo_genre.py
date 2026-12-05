@@ -3,10 +3,10 @@ import re
 import os
 from bs4 import BeautifulSoup
 from app.crawlers.base import BaseCrawler
-from app.models import AvmooGenre
+from app.models import Genre
 
 
-class AvmooGenreCrawler(BaseCrawler):
+class GenreCrawler(BaseCrawler):
     def __init__(self):
         super().__init__()
         self.host = os.getenv("AVMOO_HOST", "avmoo.shop")
@@ -52,13 +52,13 @@ class AvmooGenreCrawler(BaseCrawler):
         count = 0
         for genre_data in genres:
             # 检查是否已存在
-            existing = self.db.query(AvmooGenre).filter(
-                AvmooGenre.genre_code == genre_data["genre_code"]
+            existing = self.db.query(Genre).filter(
+                Genre.genre_code == genre_data["genre_code"]
             ).first()
             if existing:
                 continue
 
-            genre = AvmooGenre(**genre_data)
+            genre = Genre(**genre_data)
             self.db.merge(genre)
             count += 1
 

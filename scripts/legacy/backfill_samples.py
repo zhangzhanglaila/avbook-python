@@ -35,7 +35,7 @@ def main():
     engine = create_engine(DB_URL)
     with engine.connect() as conn:
         rows = conn.execute(text(
-            "SELECT code_36, movie_pic_cover FROM avbook_avmoo_movie "
+            "SELECT code_36, movie_pic_cover FROM avbook_movie "
             "WHERE sample_dmm IS NULL AND movie_pic_cover IS NOT NULL AND movie_pic_cover != ''"
         )).fetchall()
 
@@ -64,9 +64,9 @@ def main():
     engine2 = create_engine(DB_URL)
     with engine2.connect() as conn:
         for cid in has:
-            conn.execute(text("UPDATE avbook_avmoo_movie SET sample_dmm='20' WHERE code_36=:id"), {"id": cid})
+            conn.execute(text("UPDATE avbook_movie SET sample_dmm='20' WHERE code_36=:id"), {"id": cid})
         for cid in no_has:
-            conn.execute(text("UPDATE avbook_avmoo_movie SET sample_dmm='0' WHERE code_36=:id"), {"id": cid})
+            conn.execute(text("UPDATE avbook_movie SET sample_dmm='0' WHERE code_36=:id"), {"id": cid})
         conn.commit()
 
     print(f"完成! 有图标记为20: {len(has)}, 无图标记为0: {len(no_has)}", flush=True)

@@ -1,6 +1,6 @@
 """影片入库判重。
 
-**为什么不能直接用 db.merge(AvmooMovie(**data))**
+**为什么不能直接用 db.merge(Movie(**data))**
 
 merge 按主键 `code_36` 判断是否已存在。但同一部片在新旧站有两个不同的内部 ID：
 
@@ -18,7 +18,7 @@ merge 按主键 `code_36` 判断是否已存在。但同一部片在新旧站有
 同一标题 = 同一部片；H-1724 / H-1724A / H-1724B 这种标题不同，不会被误合。
 """
 
-from app.models import AvmooMovie
+from app.models import Movie
 
 # 不允许被后来数据覆盖的列（主键与排序键）
 KEEP_FIELDS = ("code_36", "code_10")
@@ -28,12 +28,12 @@ def find_existing(db, data: dict):
     """先按标题找，找不到再按 code_36 找。"""
     title = (data.get("movie_title") or "").strip()
     if title:
-        row = db.query(AvmooMovie).filter(AvmooMovie.movie_title == title).first()
+        row = db.query(Movie).filter(Movie.movie_title == title).first()
         if row is not None:
             return row
     code = data.get("code_36")
     if code:
-        return db.query(AvmooMovie).filter(AvmooMovie.code_36 == code).first()
+        return db.query(Movie).filter(Movie.code_36 == code).first()
     return None
 
 
@@ -45,7 +45,7 @@ def upsert_movie(db, data: dict):
     row = find_existing(db, data)
 
     if row is None:
-        row = AvmooMovie(**data)
+        row = Movie(**data)
         db.add(row)
         return row, True
 

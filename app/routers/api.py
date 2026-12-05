@@ -2,7 +2,7 @@ import asyncio
 from fastapi import APIRouter, Depends, Query, Form
 from sqlalchemy.orm import Session
 from app.database import get_db
-from app.models import AvmooMovie, JavbusMovie, JavbusMagnet, FavoriteCategory, FavoriteMovie
+from app.models import Movie, LegacyJavbusMovie, JavbusMagnet, FavoriteCategory, FavoriteMovie
 
 router = APIRouter(prefix="/api")
 
@@ -14,7 +14,7 @@ async def change_state(
     code_36: str = Query(...),
     db: Session = Depends(get_db),
 ):
-    movie = db.query(AvmooMovie).filter(AvmooMovie.code_36 == code_36).first()
+    movie = db.query(Movie).filter(Movie.code_36 == code_36).first()
     if not movie:
         return {"code": 0, "msg": "影片未找到"}
 
@@ -41,7 +41,7 @@ async def get_magnetlinks(
         query = query.filter(JavbusMagnet.gid == gid)
     elif censored_id:
         # 影片表已经有 javbus 的 gid 了，直接用它查；查不到再按番号兜底
-        avmoo_movie = db.query(AvmooMovie).filter(AvmooMovie.censored_id == censored_id).first()
+        avmoo_movie = db.query(Movie).filter(Movie.censored_id == censored_id).first()
         if avmoo_movie and avmoo_movie.gid:
             query = query.filter(JavbusMagnet.gid == avmoo_movie.gid)
         else:
@@ -100,8 +100,8 @@ async def run_crawler(
 
 @router.post("/favorite/reset")
 async def reset_favorites(db: Session = Depends(get_db)):
-    count = db.query(AvmooMovie).filter(AvmooMovie.favorite > 0).count()
-    db.query(AvmooMovie).update({AvmooMovie.favorite: 0})
+    count = db.query(Movie).filter(Movie.favorite > 0).count()
+    db.query(Movie).update({Movie.favorite: 0})
     db.commit()
     return {"code": 1, "msg": f"已重置 {count} 部影片的收藏评分"}
 

@@ -1,9 +1,9 @@
-"""把 JavBus 那边的中文名字映射成 avmoo 关联表里的 16 位 code。
+"""把 JavBus 那边的中文名字映射成关联表里的 16 位 code。
 
 两个源的数据格式本来就不一样：
-    avmoo   Director / Studio / Label / Series 存的是关联表的 code_36，
-            Genre 存 '[code][code]'，JAV_Idols 存 '[code][code]'
-    javbus  以上全是中文名字，而且名单写法还不统一：'甲,乙' 与 '[甲][乙]' 都有
+    影片表   Director / Studio / Label / Series 存的是关联表的 code_36，
+             Genre 存 '[code][code]'，JAV_Idols 存 '[code][code]'
+    javbus   以上全是中文名字，而且名单写法还不统一：'甲,乙' 与 '[甲][乙]' 都有
 
 合并成一张表以后，写库前必须先把名字换成 code，页面才能正常显示
 （页面是按 code 查关联表的，没有对应行就是空白）。
@@ -12,24 +12,24 @@
 import hashlib
 
 from app.models import (
-    AvmooDirector, AvmooStudio, AvmooLabel, AvmooSeries, AvmooGenre, AvmooStar,
+    Director, Studio, Label, Series, Genre, Star,
 )
 
 NAME_FIELD = {
-    AvmooDirector: "director_name",
-    AvmooStudio: "studio_name",
-    AvmooLabel: "label_name",
-    AvmooSeries: "series_name",
+    Director: "director_name",
+    Studio: "studio_name",
+    Label: "label_name",
+    Series: "series_name",
 }
 
 # 关联表名字字段的长度上限，超了要截断，否则 MySQL 直接报 Data too long
 NAME_LIMIT = {
-    AvmooStar: 128,
-    AvmooDirector: 100,
-    AvmooStudio: 100,
-    AvmooLabel: 100,
-    AvmooSeries: 100,
-    AvmooGenre: 100,
+    Star: 128,
+    Director: 100,
+    Studio: 100,
+    Label: 100,
+    Series: 100,
+    Genre: 100,
 }
 
 
@@ -55,7 +55,7 @@ def split_names(raw: str) -> list[str]:
 
     javbus 自己的数据格式就不统一：有的是 '甲,乙'，有的是 '[甲][乙]'，
     还有 '[甲][甲]' 这种重复的。只按逗号切会把整串当成一个名字，
-    结果往 avbook_avmoo_star 里插一条 500 字的名字直接报 Data too long。
+    结果往 avbook_star 里插一条 500 字的名字直接报 Data too long。
     """
     text = (raw or "").replace("][", ",").replace("[", "").replace("]", "")
     names, seen = [], set()
@@ -80,13 +80,13 @@ class NameMapper:
         self._load()
 
     def _load(self):
-        self._cache[AvmooGenre.__name__] = {
+        self._cache[Genre.__name__] = {
             g.genre_dsce: g.genre_code
-            for g in self.db.query(AvmooGenre).all() if g.genre_dsce
+            for g in self.db.query(Genre).all() if g.genre_dsce
         }
-        self._cache[AvmooStar.__name__] = {
+        self._cache[Star.__name__] = {
             s.star_name: s.code_36
-            for s in self.db.query(AvmooStar).all() if s.star_name
+            for s in self.db.query(Star).all() if s.star_name
         }
         for model, field in NAME_FIELD.items():
             self._cache[model.__name__] = {
@@ -105,11 +105,11 @@ class NameMapper:
 
         code = h16(f"javbus:{name}")
         if not self.dry_run:
-            if model is AvmooGenre:
-                self.db.merge(AvmooGenre(genre_code=code, genre_dsce=name))
+            if model is Genre:
+                self.db.merge(Genre(genre_code=code, genre_dsce=name))
             else:
                 kwargs = {"code_36": code, "code_10": int(code[:6], 16)}
-                if model is AvmooStar:
+                if model is Star:
                     kwargs["star_name"] = name
                 else:
                     kwargs[NAME_FIELD[model]] = name

@@ -1,7 +1,7 @@
-"""把每位演员在库内的影片数算出来，回填 avbook_avmoo_star.movie_count。
+"""把每位演员在库内的影片数算出来，回填 avbook_star.movie_count。
 
 为什么需要这个：
-    影片与演员的关系存在 avbook_avmoo_movie.JAV_Idols 里，是 "[id1][id2]"
+    影片与演员的关系存在 avbook_movie.JAV_Idols 里，是 "[id1][id2]"
     这样的拼接串。要在 SQL 里按演员统计，只能写
         JAV_Idols LIKE '%[演员id]%'
     这种前置通配的 LIKE 用不上索引，演员列表页按影片数排序时会退化成
@@ -28,7 +28,7 @@ if str(ROOT) not in sys.path:
 from sqlalchemy import text                    # noqa: E402
 
 from app.database import SessionLocal          # noqa: E402
-from app.models import AvmooMovie, AvmooStar   # noqa: E402
+from app.models import Movie, Star   # noqa: E402
 
 BATCH = 1000
 
@@ -55,7 +55,7 @@ def split_idols(raw: str) -> list:
 def count_by_star(db) -> Counter:
     """一遍扫完所有影片，得到 {演员code_36: 影片数}。"""
     counter = Counter()
-    rows = db.query(AvmooMovie.code_36, AvmooMovie.JAV_Idols).all()
+    rows = db.query(Movie.code_36, Movie.JAV_Idols).all()
     for _, idols in rows:
         for sid in set(split_idols(idols)):   # 同一部片里重复出现只算一次
             counter[sid] += 1
@@ -64,10 +64,10 @@ def count_by_star(db) -> Counter:
 
 def refresh(db, dry_run: bool = False, top: int = 10) -> dict:
     """重算并回填 movie_count，返回统计信息。"""
-    total_movies = db.query(AvmooMovie).count()
+    total_movies = db.query(Movie).count()
     counter = count_by_star(db)
-    stars = db.query(AvmooStar.code_36, AvmooStar.star_name,
-                     AvmooStar.movie_count).all()
+    stars = db.query(Star.code_36, Star.star_name,
+                     Star.movie_count).all()
 
     updates = []
     matched = unmatched = changed = 0
@@ -103,7 +103,7 @@ def refresh(db, dry_run: bool = False, top: int = 10) -> dict:
         print("（--dry-run，未写库）")
         return info
 
-    stmt = text("UPDATE avbook_avmoo_star SET movie_count = :n WHERE code_36 = :c")
+    stmt = text("UPDATE avbook_star SET movie_count = :n WHERE code_36 = :c")
     for i in range(0, len(updates), BATCH):
         db.execute(stmt, updates[i:i + BATCH])
     db.commit()

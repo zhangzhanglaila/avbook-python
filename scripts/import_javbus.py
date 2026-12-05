@@ -3,7 +3,7 @@
 背景：AVMOO 站点经常整站限流（429/域名失效），JavBus 仍可用且信息完整
 （发行日期、片商、发行商、导演、系列、类别、演员、磁力）。
 本脚本按 JavBus 首页倒序翻页，遇到库里已存在的番号就跳过，
-把新片写入 avbook_avmoo_movie 及关联表，同时写入 javbus 影片/磁力表。
+把新片写入 avbook_movie 及关联表，同时写入 javbus 影片/磁力表。
 
 用法：
     python -m scripts.import_javbus --max 200            # 最多新增 200 部
@@ -20,8 +20,8 @@ from sqlalchemy import func
 
 from app.database import SessionLocal
 from app.models import (
-    AvmooMovie, AvmooStar, AvmooDirector, AvmooStudio,
-    AvmooLabel, AvmooSeries, AvmooGenre,
+    Movie, Star, Director, Studio,
+    Label, Series, Genre,
     JavbusMagnet,
 )
 from app.crawlers.javbus import JavbusCrawler
@@ -54,17 +54,17 @@ class JavbusImporter:
         self._last_release_date = ""
         self.crawler = JavbusCrawler()
         self.dry_run = dry_run
-        self.max10 = self.db.query(func.max(AvmooMovie.code_10)).scalar() or 0
+        self.max10 = self.db.query(func.max(Movie.code_10)).scalar() or 0
         self.seq = 0
         self.stats = {"new": 0, "skip": 0, "fail": 0, "magnet": 0}
         self._genre_map = dict(
             (g.genre_dsce, g.genre_code)
-            for g in self.db.query(AvmooGenre).all()
+            for g in self.db.query(Genre).all()
             if g.genre_dsce
         )
         self._star_map = dict(
             (s.star_name, s.code_36)
-            for s in self.db.query(AvmooStar).all()
+            for s in self.db.query(Star).all()
             if s.star_name
         )
 
@@ -77,40 +77,40 @@ class JavbusImporter:
             return cache[name]
 
         code = ""
-        if model is AvmooGenre:
+        if model is Genre:
             row = self.db.query(model).filter(model.genre_dsce == name).first()
-        elif model is AvmooStar:
+        elif model is Star:
             row = self.db.query(model).filter(model.star_name == name).first()
             if not row:
                 row = self.db.query(model).filter(model.star_name == name.replace(" ", "")).first()
         else:
             field = {
-                AvmooDirector: "director_name",
-                AvmooStudio: "studio_name",
-                AvmooLabel: "label_name",
-                AvmooSeries: "series_name",
+                Director: "director_name",
+                Studio: "studio_name",
+                Label: "label_name",
+                Series: "series_name",
             }[model]
             row = self.db.query(model).filter(getattr(model, field) == name).first()
             if not row:
                 return ""
 
         if row:
-            code = row.genre_code if model is AvmooGenre else row.code_36
+            code = row.genre_code if model is Genre else row.code_36
         elif not self.dry_run:
             code = h16(f"javbus:{name}")
-            if model is AvmooGenre:
-                self.db.merge(AvmooGenre(genre_code=code, genre_dsce=name))
+            if model is Genre:
+                self.db.merge(Genre(genre_code=code, genre_dsce=name))
             else:
                 kwargs = {"code_36": code, "code_10": int(code[:6], 16)}
-                if model is AvmooStar:
+                if model is Star:
                     kwargs["star_name"] = name
-                elif model is AvmooDirector:
+                elif model is Director:
                     kwargs["director_name"] = name
-                elif model is AvmooStudio:
+                elif model is Studio:
                     kwargs["studio_name"] = name
-                elif model is AvmooLabel:
+                elif model is Label:
                     kwargs["label_name"] = name
-                elif model is AvmooSeries:
+                elif model is Series:
                     kwargs["series_name"] = name
                 self.db.merge(model(**kwargs))
             self.db.commit()
@@ -165,8 +165,8 @@ class JavbusImporter:
                 if max_new and self.stats["new"] >= max_new:
                     break
                 cid = item["censored_id"]
-                exists = self.db.query(AvmooMovie).filter(
-                    AvmooMovie.censored_id == cid
+                exists = self.db.query(Movie).filter(
+                    Movie.censored_id == cid
                 ).first()
                 if exists:
                     self.stats["skip"] += 1
@@ -230,7 +230,7 @@ class JavbusImporter:
         self._last_release_date = data.get("release_date", "") or ""
 
         code36 = h16(f"javbus:{cid}")
-        if self.db.query(AvmooMovie).filter(AvmooMovie.code_36 == code36).first():
+        if self.db.query(Movie).filter(Movie.code_36 == code36).first():
             code36 = h16(f"javbus2:{cid}")
 
         self.seq += 1
@@ -242,18 +242,18 @@ class JavbusImporter:
         else:
             code10 = self.max10 + 1_000_000 + self.seq_offset - self.seq
 
-        genre_codes = self._codes(AvmooGenre, data.get("Genre", ""), self._genre_map)
-        star_codes = self._codes(AvmooStar, data.get("JAV_Idols", ""), self._star_map)
-        director = self._resolve(AvmooDirector, data.get("Director", ""))
-        studio = self._resolve(AvmooStudio, data.get("Studio", ""))
-        label = self._resolve(AvmooLabel, data.get("Label", ""))
-        series = self._resolve(AvmooSeries, data.get("Series", ""))
+        genre_codes = self._codes(Genre, data.get("Genre", ""), self._genre_map)
+        star_codes = self._codes(Star, data.get("JAV_Idols", ""), self._star_map)
+        director = self._resolve(Director, data.get("Director", ""))
+        studio = self._resolve(Studio, data.get("Studio", ""))
+        label = self._resolve(Label, data.get("Label", ""))
+        series = self._resolve(Series, data.get("Series", ""))
 
         have_hd = 1 if any(m.get("have_hd") for m in magnets) else 0
         have_sub = 1 if any(m.get("have_sub") for m in magnets) else 0
         dates = sorted([m.get("magnet_date") for m in magnets if m.get("magnet_date")], reverse=True)
 
-        movie = AvmooMovie(
+        movie = Movie(
             code_36=code36,
             code_10=code10,
             censored_id=cid,
@@ -290,7 +290,7 @@ class JavbusImporter:
             # avmoo 演员表补 javbus 演员 ID 和头像（头像走站内 /img 代理）
             star_code = self._star_map.get(sd.get("star_name", ""))
             if star_code:
-                row = self.db.query(AvmooStar).filter(AvmooStar.code_36 == star_code).first()
+                row = self.db.query(Star).filter(Star.code_36 == star_code).first()
                 if row:
                     if not row.javbus_star_id:
                         row.javbus_star_id = sd["star_id"]

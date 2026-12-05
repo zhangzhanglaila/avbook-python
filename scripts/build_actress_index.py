@@ -28,7 +28,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from app.database import SessionLocal          # noqa: E402
-from app.models import AvmooStar               # noqa: E402
+from app.models import Star               # noqa: E402
 
 ACTRESS_DIR = ROOT / "app" / "static" / "local" / "actresses"
 INDEX_PATH = ROOT / "app" / "static" / "local" / "actress_index.json"
@@ -87,7 +87,7 @@ def to_romaji(name: str) -> str:
 def build(index_path: Path = INDEX_PATH) -> dict:
     db = SessionLocal()
     try:
-        stars = db.query(AvmooStar).all()
+        stars = db.query(Star).all()
     finally:
         db.close()
 

@@ -1,27 +1,32 @@
-"""把 avbook_javbus_movie 并进 avbook_avmoo_movie，之后只维护一张影片表。
+"""把历史遗留的 avbook_legacy_javbus_movie 并进统一的 avbook_movie。
 
-背景：两张表按番号的重叠度是 98.6%（15,532 / 15,756），等于同一份影片元数据
-存了两遍；而 avmoo 表里 Studio / Label / Series 三个字段全空（关联表也是 0 行），
-javbus 那边却有 8,712 / 8,030 / 4,730 条名字，白白放着没用。
+背景：早先影片数据分两张表存。按番号归一化（大写 + `_`→`-`）后，
+javbus 那张 15,756 部里有 15,532 部（98.6%）在 avmoo 那张里已经存在，
+等于同一份影片元数据存了两遍；而 avmoo 那张的 Studio / Label / Series
+三个字段全空（关联表也是 0 行），javbus 那边却有 8,712 / 8,030 / 4,730
+条名字，白白放着没用。
+
+这个脚本已经跑过一次（2026-12-05），保留下来是为了可重放：
+新拉一份历史库时还能再执行，第二次跑是 0 变更。
 
 做法：
-  1. 给 avmoo 行回填 gid（磁力表用 gid 关联，有了它就不用再查 javbus 表）
-  2. 只补 avmoo 里为空的字段，绝不覆盖已有值
-  3. javbus 独有的影片（按番号算 224 部）整条插进 avmoo
-  4. 名字类字段（导演/片商/发行商/系列/类型/演员）按 import_javbus 的做法
-     先查关联表，查不到就建一行，再写 code —— 这样页面代码一行都不用改
+  1. 给影片行回填 gid（磁力表用 gid 关联，有了它就不用再查第二张表）
+  2. 只补为空的字段，绝不覆盖已有值
+  3. javbus 独有的影片（按番号算 224 部）整条插入
+  4. 名字类字段（导演/片商/发行商/系列/类型/演员）先查关联表，
+     查不到就建一行，再写 code —— 这样页面代码一行都不用改
 
 用法：
-    python -m scripts.merge_javbus_into_avmoo --dry-run   # 只看统计
-    python -m scripts.merge_javbus_into_avmoo             # 真正写库
+    python -m scripts.merge_legacy_javbus --dry-run   # 只看统计
+    python -m scripts.merge_legacy_javbus             # 真正写库
 """
 
 import argparse
 
 from app.database import SessionLocal
 from app.models import (
-    AvmooMovie, JavbusMovie, AvmooDirector, AvmooStudio,
-    AvmooLabel, AvmooSeries, AvmooGenre, AvmooStar,
+    Movie, LegacyJavbusMovie, Director, Studio,
+    Label, Series, Genre, Star,
 )
 from app.crawlers.fieldmap import (
     NameMapper, h16, cover_to_dmm, split_names,
@@ -41,7 +46,7 @@ async def main() -> None:
     db = SessionLocal()
     mapper = NameMapper(db, dry_run=args.dry_run)
 
-    avmoo_rows = db.query(AvmooMovie).all()
+    avmoo_rows = db.query(Movie).all()
     by_code36 = {r.code_36: r for r in avmoo_rows}
     by_cid = {}
     for r in avmoo_rows:
@@ -57,7 +62,7 @@ async def main() -> None:
     inserted = 0
     seq = 0
 
-    for jb in db.query(JavbusMovie).all():
+    for jb in db.query(LegacyJavbusMovie).all():
         row = by_code36.get(jb.avmoo_code_36 or "")
         if row is None:
             row = by_cid.get(norm_cid(jb.censored_id))
@@ -80,10 +85,10 @@ async def main() -> None:
 
             # 名字 -> code，只在 avmoo 侧为空时做
             for model, attr, names in (
-                (AvmooDirector, "Director", jb.Director),
-                (AvmooStudio, "Studio", jb.Studio),
-                (AvmooLabel, "Label", jb.Label),
-                (AvmooSeries, "Series", jb.Series),
+                (Director, "Director", jb.Director),
+                (Studio, "Studio", jb.Studio),
+                (Label, "Label", jb.Label),
+                (Series, "Series", jb.Series),
             ):
                 if names and not getattr(row, attr):
                     code = mapper.code(model, names)
@@ -93,14 +98,14 @@ async def main() -> None:
                         changed = True
 
             if jb.Genre and not row.Genre:
-                codes = mapper.codes(AvmooGenre, jb.Genre)
+                codes = mapper.codes(Genre, jb.Genre)
                 if codes:
                     row.Genre = codes
                     filled["Genre"] += 1
                     changed = True
 
             if jb.JAV_Idols and not row.JAV_Idols:
-                codes = mapper.codes(AvmooStar, jb.JAV_Idols)
+                codes = mapper.codes(Star, jb.JAV_Idols)
                 if codes:
                     row.JAV_Idols = codes
                     filled["JAV_Idols"] += 1
@@ -125,10 +130,10 @@ async def main() -> None:
         digits = (jb.release_date or "").replace("-", "")
         code10 = int(digits) if digits.isdigit() and len(digits) == 8 else max10 + seq
 
-        genre = mapper.codes(AvmooGenre, jb.Genre)
-        stars = mapper.codes(AvmooStar, jb.JAV_Idols)
+        genre = mapper.codes(Genre, jb.Genre)
+        stars = mapper.codes(Star, jb.JAV_Idols)
 
-        new = AvmooMovie(
+        new = Movie(
             code_36=code36,
             code_10=code10,
             censored_id=cid,
@@ -136,10 +141,10 @@ async def main() -> None:
             movie_pic_cover=cover_to_dmm(jb.movie_pic_cover),
             release_date=jb.release_date or "",
             movie_length=jb.movie_length or "",
-            Director=mapper.code(AvmooDirector, jb.Director),
-            Studio=mapper.code(AvmooStudio, jb.Studio),
-            Label=mapper.code(AvmooLabel, jb.Label),
-            Series=mapper.code(AvmooSeries, jb.Series),
+            Director=mapper.code(Director, jb.Director),
+            Studio=mapper.code(Studio, jb.Studio),
+            Label=mapper.code(Label, jb.Label),
+            Series=mapper.code(Series, jb.Series),
             Genre=genre,
             JAV_Idols=stars,
             sample_dmm=jb.sample_dmm or "0",
@@ -165,7 +170,7 @@ async def main() -> None:
     else:
         db.commit()
         print("\n已提交")
-        print(f"avmoo 影片总数：{db.query(AvmooMovie).count()}")
+        print(f"avmoo 影片总数：{db.query(Movie).count()}")
 
     db.close()
 

@@ -33,7 +33,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from app.database import SessionLocal          # noqa: E402
-from app.models import AvmooStar               # noqa: E402
+from app.models import Star               # noqa: E402
 
 LOCAL = ROOT / "app" / "static" / "local"
 ACTRESS_DIR = LOCAL / "actresses"
@@ -113,7 +113,7 @@ async def run(limit: int = 0, dry_run: bool = False, workers: int = 4):
     index = load_index()
     db = SessionLocal()
     try:
-        stars = db.query(AvmooStar).all()
+        stars = db.query(Star).all()
     finally:
         db.close()
 
