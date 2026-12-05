@@ -56,6 +56,11 @@ $(function () {
     // 纯展示类参数，不参与“当前是哪个导航项”的判断
     var PAGING_KEYS = { page: 1, sort: 1, order: 1, q: 1 };
 
+    // 「有碼」指向的就是 /censored 本身，即默认落地页（见 pages.py 里 / 的重定向）。
+    // 它不带任何筛选条件，标成当前项会让人误以为加了限制条件，所以不参与高亮；
+    // 真正带条件的入口（已拥有、有磁力）照常高亮。
+    var DEFAULT_LANDING = '/censored';
+
     var curPath = normPath(window.location.pathname);
     var curSearch = new URLSearchParams(window.location.search);
 
@@ -91,6 +96,9 @@ $(function () {
         var href = $(this).attr('href');
         if (!href || href.charAt(0) !== '/') {
             return;
+        }
+        if (href === DEFAULT_LANDING) {
+            return;      // 默认落地页不标记
         }
         if (isActive(href)) {
             $(this).parent().addClass('active');
