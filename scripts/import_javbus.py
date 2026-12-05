@@ -22,7 +22,7 @@ from app.database import SessionLocal
 from app.models import (
     AvmooMovie, AvmooStar, AvmooDirector, AvmooStudio,
     AvmooLabel, AvmooSeries, AvmooGenre,
-    JavbusMovie, JavbusMagnet,
+    JavbusMagnet,
 )
 from app.crawlers.javbus import JavbusCrawler
 
@@ -271,24 +271,8 @@ class JavbusImporter:
             have_hd=have_hd,
             have_sub=have_sub,
             magnet_date=dates[0] if dates else None,
-            sample_dmm="0",  # JavBus 没有 DMM 样例图，置 0 避免生成失效链接
-        )
-
-        jb_movie = JavbusMovie(
-            censored_id=cid,
+            sample_dmm=data.get("sample_dmm", "") or "0",
             gid=data.get("gid", ""),
-            movie_title=data.get("movie_title", ""),
-            movie_pic_cover=data.get("movie_pic_cover", ""),
-            release_date=data.get("release_date", ""),
-            movie_length=data.get("movie_length", ""),
-            Director=data.get("Director", ""),
-            Studio=data.get("Studio", ""),
-            Label=data.get("Label", ""),
-            Series=data.get("Series", ""),
-            Genre=data.get("Genre", ""),
-            JAV_Idols=data.get("JAV_Idols", ""),
-            sample_dmm=data.get("sample_dmm", ""),
-            avmoo_code_36=code36,
         )
 
         # 演员头像顺手补到 javbus 演员表
@@ -320,7 +304,6 @@ class JavbusImporter:
             return
 
         self.db.merge(movie)
-        self.db.merge(jb_movie)
         self.db.commit()
 
         for m in magnets:
