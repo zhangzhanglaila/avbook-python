@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Request, Depends, Query
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 from sqlalchemy import func
@@ -18,11 +18,13 @@ templates.env.filters["cover"] = cover_url
 templates.env.filters["star_img"] = star_url
 
 
+# 首页 / 展示全部影片；/censored 是「有碼」这个栏目的入口。
+# 两者共用一个处理函数：库里目前 20,373 部全是有码片（Genre 里 0 条无码标签），
+# 所以两个地址看到的内容一样；等将来补进无码数据，首页会自动包含，
+# 「有碼」则保持只显示有码片。
+# 之前 / 是重定向到 /censored，导致落地页地址栏就是 /censored，
+# 导航把「有碼」判成当前项，看起来像默认就加了筛选条件。
 @router.get("/", response_class=HTMLResponse)
-async def index():
-    return RedirectResponse(url="/censored")
-
-
 @router.get("/censored", response_class=HTMLResponse)
 async def movie_list(
     request: Request,
