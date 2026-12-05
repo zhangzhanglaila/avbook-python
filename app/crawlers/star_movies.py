@@ -17,6 +17,13 @@ class StarMoviesCrawler(BaseCrawler):
         self.host = os.getenv("AVMOO_HOST", "avmoo.shop")
         self.base_url = f"https://{self.host}/cn/"
         self.flaresolverr_url = os.getenv("FLARESOLVERR_URL", "http://flaresolverr:8191")
+        # 宿主机代理：avmoo.shop 对高频请求的出口 IP 做 CF 限流，限住以后直连
+        # 100% 过不了挑战（flaresolverr 每次 60 秒超时）。走宿主机代理换个出口 IP 就能过。
+        # 环境变量设为空字符串表示禁用代理、只走直连。
+        _proxy_env = os.getenv("FLARESOLVERR_PROXY")
+        self.flaresolverr_proxy = (
+            "http://host.docker.internal:7897" if _proxy_env is None else _proxy_env.strip()
+        )
         self.log = []
         self._playwright = None
         self._browser = None
@@ -78,25 +85,49 @@ class StarMoviesCrawler(BaseCrawler):
                 else:
                     raise
 
+    async def _flare_get(self, client, url: str, proxy_url: str = "") -> str | None:
+        """用 FlareSolverr 取页面，拿不到真内容返回 None。"""
+        payload = {"cmd": "request.get", "url": url, "maxTimeout": 60000}
+        if proxy_url:
+            payload["proxy"] = {"url": proxy_url}
+
+        resp = await client.post(f"{self.flaresolverr_url}/v1", json=payload)
+        data = resp.json()
+        if data.get("status") != "ok":
+            return None
+
+        html = data.get("solution", {}).get("response", "") or ""
+        # 壳页/首页通常只有几千字节且不含影片链接，用它判断是否真的拿到了内容
+        if html and len(html) > 3000 and ("/movies/" in html or "演员" in html):
+            return html
+        self.log.append(f"[fetch] 只拿到壳页({len(html)}B)")
+        return None
+
     async def fetch(self, url: str) -> str:
-        """优先 FlareSolverr（站点有 CF 挑战，Playwright 常拿到壳页），再回退 Playwright/httpx"""
+        """优先 FlareSolverr（站点有 CF 挑战，Playwright 常拿到壳页），再回退 Playwright/httpx。
+
+        flaresolverr 的请求先走宿主机代理（换出口 IP 绕开 CF 限流），
+        代理不可用或没拿到内容时再退回直连。
+        """
         import httpx as _httpx
 
-        try:
-            async with _httpx.AsyncClient(timeout=120.0) as client:
-                resp = await client.post(
-                    f"{self.flaresolverr_url}/v1",
-                    json={"cmd": "request.get", "url": url, "maxTimeout": 60000},
-                )
-                data = resp.json()
-                if data.get("status") == "ok":
-                    html = data.get("solution", {}).get("response", "")
-                    # 壳页通常只有几千字节且不含影片链接，用它判断是否真的拿到了内容
-                    if html and len(html) > 3000 and ("/movies/" in html or "演员" in html):
-                        return html
-                    self.log.append(f"[fetch] FlareSolverr 返回壳页({len(html)}B)，改用 Playwright")
-        except Exception as e:
-            self.log.append(f"[fetch] FlareSolverr 失败: {e}")
+        if self.flaresolverr_proxy:
+            # 代理偶发失败基本都是 CF 挑战没过，重试一次比退回直连划算：
+            # 被限流的 IP 直连是 100% 失败，一退就是白等 60 秒。
+            candidates = [self.flaresolverr_proxy, self.flaresolverr_proxy, ""]
+        else:
+            candidates = [""]
+        async with _httpx.AsyncClient(timeout=150.0) as client:
+            for proxy_url in candidates:
+                label = "经代理" if proxy_url else "直连"
+                try:
+                    html = await self._flare_get(client, url, proxy_url)
+                except Exception as e:
+                    self.log.append(f"[fetch] FlareSolverr({label}) 异常: {e}")
+                    continue
+                if html:
+                    return html
+                self.log.append(f"[fetch] FlareSolverr({label}) 没拿到内容，换下一个出口")
 
         try:
             html = await self.fetch_with_playwright(url)
