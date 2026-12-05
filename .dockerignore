@@ -8,3 +8,15 @@ venv
 .idea
 .vscode
 mysql_data
+
+# 数据库/日志/备份不进镜像（mysql 从宿主机挂载）
+sql
+backups
+logs
+
+*.zip
+.tmp_dl
+
+# 本地图片镜像目录，运行时挂载即可，别打进镜像
+app/static/local
+app/static/imgcache

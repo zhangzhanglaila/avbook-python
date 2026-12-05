@@ -1,0 +1,3 @@
+FROM avbook-python-app:base
+WORKDIR /app
+COPY . /app

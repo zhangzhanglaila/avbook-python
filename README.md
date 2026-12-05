@@ -70,7 +70,7 @@ cp .env.example .env
 docker compose up -d
 ```
 
-首次启动会通过 `avbook.sql` 初始化数据库，通常需要 1-2 分钟。Web 入口：
+首次启动会通过 `sql/avbook.sql` 初始化数据库，通常需要 1-2 分钟。Web 入口：
 
 ```text
 http://localhost:8000
@@ -120,7 +120,7 @@ CREATE DATABASE avbook DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 导入已有数据库备份：
 
 ```bash
-mysql -uroot -p avbook < avbook.sql
+mysql -uroot -p avbook < sql/avbook.sql
 ```
 
 复制配置：
@@ -212,7 +212,7 @@ docker exec avbook-python-app-1 python -m app.crawlers.cli cleanup
 docker exec avbook-python-app-1 python -m app.crawlers.cli avmoo --max 500
 docker exec avbook-python-app-1 python -m app.crawlers.cli javbus_avmoo --max 2000
 docker exec avbook-python-app-1 python -m app.crawlers.cli javlib --max 500
-docker exec avbook-python-mysql-1 bash -c "mysqldump -uroot -pavbook123 --default-character-set=utf8mb4 --single-transaction --skip-extended-insert avbook 2>/dev/null" > avbook.sql
+docker exec avbook-python-mysql-1 bash -c "mysqldump -uroot -pavbook123 --default-character-set=utf8mb4 --single-transaction --skip-extended-insert avbook 2>/dev/null" > backups/avbook.sql
 ```
 
 命令说明：
@@ -313,17 +313,33 @@ avbook-python/
 │   │   └── cli.py             # 命令行入口
 │   ├── routers/               # FastAPI 路由
 │   ├── static/                # 静态资源
+│   │   └── local/             # 本地图片镜像（封面/样品/头像，运行时生成，不入库）
 │   ├── templates/             # Jinja2 模板
 │   ├── database.py            # 数据库连接
 │   ├── main.py                # 应用入口
 │   └── models.py              # SQLAlchemy 模型
-├── avbook.sql                 # 初始化数据库
+├── scripts/                   # 运维脚本
+│   ├── import_javbus.py       # 从 JavBus 增量导入
+│   ├── mirror_images.py       # 图片本地化镜像
+│   ├── db_dump.py             # 数据库导出（其它备份脚本都调它）
+│   ├── backup_db.py           # 备份入口（薄封装 db_dump）
+│   ├── crawl_and_backup.py    # 抓取 + 备份一体化
+│   ├── bulk_catchup.py        # 批量补数据
+│   └── legacy/                # 一次性/历史脚本（保留备查，见其中 README）
+├── sql/                       # 建库与初始化数据
+│   └── avbook.sql             # 初始化快照（compose 首次启动时导入）
+├── backups/                   # 数据库导出（新增的不入库，见其中 README）
+├── docs/screenshots/          # 文档用截图
+├── logs/                      # 运行日志
+├── mysql_data/                # MySQL 数据目录（volume，不入库）
 ├── docker-compose.yml         # 完整版 Docker Compose
 ├── docker-compose.simple.yml  # 精简版 Docker Compose
 ├── Dockerfile                 # 完整版镜像
 ├── Dockerfile.simple          # 精简版镜像
+├── Dockerfile.layers          # 仅烘代码层的快速重打包
 ├── requirements.txt           # Python 依赖
 ├── run.py                     # 本地启动入口
+├── .env / .env.example        # 环境变量
 └── README.md
 ```
 
@@ -401,7 +417,7 @@ cp .env.example .env
 docker compose up -d
 ```
 
-The first startup imports `avbook.sql` automatically and usually takes 1-2 minutes. Open:
+The first startup imports `sql/avbook.sql` automatically and usually takes 1-2 minutes. Open:
 
 ```text
 http://localhost:8000
@@ -451,7 +467,7 @@ CREATE DATABASE avbook DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 Import an existing backup:
 
 ```bash
-mysql -uroot -p avbook < avbook.sql
+mysql -uroot -p avbook < sql/avbook.sql
 ```
 
 Copy the environment file:
@@ -543,7 +559,7 @@ Full update workflow:
 docker exec avbook-python-app-1 python -m app.crawlers.cli avmoo --max 500
 docker exec avbook-python-app-1 python -m app.crawlers.cli javbus_avmoo --max 2000
 docker exec avbook-python-app-1 python -m app.crawlers.cli javlib --max 500
-docker exec avbook-python-mysql-1 bash -c "mysqldump -uroot -pavbook123 --default-character-set=utf8mb4 --single-transaction --skip-extended-insert avbook 2>/dev/null" > avbook.sql
+docker exec avbook-python-mysql-1 bash -c "mysqldump -uroot -pavbook123 --default-character-set=utf8mb4 --single-transaction --skip-extended-insert avbook 2>/dev/null" > backups/avbook.sql
 ```
 
 Command reference:
@@ -644,15 +660,30 @@ avbook-python/
 │   │   └── cli.py             # CLI entrypoint
 │   ├── routers/               # FastAPI routers
 │   ├── static/                # Static assets
+│   │   └── local/             # Mirrored images (covers/samples/avatars, generated at runtime)
 │   ├── templates/             # Jinja2 templates
 │   ├── database.py            # Database connection
 │   ├── main.py                # App entrypoint
 │   └── models.py              # SQLAlchemy models
-├── avbook.sql                 # Initial database dump
+├── scripts/                   # Operational scripts
+│   ├── import_javbus.py       # Incremental import from JavBus
+│   ├── mirror_images.py       # Mirror images to local disk
+│   ├── db_dump.py             # Database dump (shared by all backup scripts)
+│   ├── backup_db.py           # Backup entrypoint (thin wrapper)
+│   ├── crawl_and_backup.py    # Crawl + backup pipeline
+│   ├── bulk_catchup.py        # Bulk data backfill
+│   └── legacy/                # One-off / historical scripts (see its README)
+├── sql/                       # Schema and initial data
+│   └── avbook.sql             # Initial snapshot (imported on first compose start)
+├── backups/                   # Database dumps (new files are git-ignored, see its README)
+├── docs/screenshots/          # Documentation screenshots
+├── logs/                      # Runtime logs
+├── mysql_data/                # MySQL data dir (volume, git-ignored)
 ├── docker-compose.yml         # Full Docker Compose setup
 ├── docker-compose.simple.yml  # Simple Docker Compose setup
 ├── Dockerfile                 # Full image
 ├── Dockerfile.simple          # Simple image
+├── Dockerfile.layers          # Fast code-layer rebuild only
 ├── requirements.txt           # Python dependencies
 ├── run.py                     # Local start entrypoint
 └── README.md

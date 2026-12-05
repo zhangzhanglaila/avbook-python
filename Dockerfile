@@ -2,10 +2,12 @@ FROM python:3.11-slim
 
 WORKDIR /app
 
-# 配置代理（构建时需要访问外网下载依赖）+ 移除不稳定的 trixie-updates
-ENV http_proxy=http://host.docker.internal:7897
-ENV https_proxy=http://host.docker.internal:7897
-RUN sed -i 's/Suites: trixie trixie-updates/Suites: trixie/' /etc/apt/sources.list.d/debian.sources
+# 构建期代理（如所在网络需要，可通过 --build-arg http_proxy=... 传入；默认不启用）
+ARG http_proxy=""
+ARG https_proxy=""
+ARG PLAYWRIGHT_DOWNLOAD_HOST=""
+ENV PLAYWRIGHT_DOWNLOAD_HOST=${PLAYWRIGHT_DOWNLOAD_HOST}
+RUN sed -i 's|http://deb.debian.org|https://deb.debian.org|g; s/Suites: trixie trixie-updates/Suites: trixie/' /etc/apt/sources.list.d/debian.sources
 
 # 安装系统依赖（Playwright Chromium 需要）
 RUN apt-get update && apt-get install -y --no-install-recommends -o Acquire::Retries=5 -o Acquire::http::Timeout=60 \
@@ -29,9 +31,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends -o Acquire::Ret
     libatspi2.0-0 \
     && rm -rf /var/lib/apt/lists/*
 
-# 安装 Python 依赖
+# 安装 Python 依赖（PIP_INDEX_URL / PLAYWRIGHT_DOWNLOAD_HOST 可按网络环境覆盖）
+ARG PIP_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple
 COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt playwright && \
+RUN pip install --no-cache-dir -i ${PIP_INDEX_URL} -r requirements.txt playwright && \
     playwright install chromium && \
     playwright install-deps chromium
 

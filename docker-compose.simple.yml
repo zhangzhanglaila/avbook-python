@@ -44,7 +44,7 @@ services:
       - MYSQL_COLLATION=utf8mb4_unicode_ci
     volumes:
       - ./mysql_data:/var/lib/mysql
-      - ./avbook.sql:/docker-entrypoint-initdb.d/init.sql
+      - ./sql/avbook.sql:/docker-entrypoint-initdb.d/init.sql
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-pavbook123"]
       interval: 10s
