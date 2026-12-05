@@ -114,7 +114,14 @@ async def movie_list(
         query = query.filter(AvmooMovie.favorite >= 6)
 
     total = query.count()
-    movies = query.order_by(AvmooMovie.code_10.desc()).offset((page - 1) * per_page).limit(per_page).all()
+    # 按发行日期倒序（最新在前）。原来的 order_by(code_10) 用的是
+    # int(movie_id[:6],16) 或 hash(movie_id)%1000000，跟日期毫无关系，
+    # 列表看起来是乱序的。同日再按番号/内部 ID 兜底，保证翻页稳定。
+    movies = query.order_by(
+        AvmooMovie.release_date.desc(),
+        AvmooMovie.censored_id.desc(),
+        AvmooMovie.code_36.desc(),
+    ).offset((page - 1) * per_page).limit(per_page).all()
     total_pages = (total + per_page - 1) // per_page
 
     # 构建标题
