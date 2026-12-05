@@ -47,7 +47,21 @@ class AvmooApi:
         # 并发补演员时会同时撞到 cookie 过期，各自跑一遍 flaresolverr（单次 40 秒）
         # 会互相排队，用锁 + 最近刷新时间兜住，只真正刷新一次
         self._refresh_lock: asyncio.Lock | None = None
+        # 复用同一个连接池。原来每次 _post 都新建 AsyncClient，翻 20 页就要
+        # 重做 20 次 TLS 握手，一个演员的列表能拖到十几分钟
+        self._client: httpx.AsyncClient | None = None
         self.log: list[str] = []
+
+    def _http(self) -> httpx.AsyncClient:
+        if self._client is None:
+            self._client = httpx.AsyncClient(timeout=120.0,
+                                             proxies=self.proxy or None)
+        return self._client
+
+    async def aclose(self) -> None:
+        if self._client is not None:
+            await self._client.aclose()
+            self._client = None
 
     def _lock(self) -> asyncio.Lock:
         if self._refresh_lock is None:
@@ -124,9 +138,9 @@ class AvmooApi:
         }
         for attempt in (1, 2):
             try:
-                async with httpx.AsyncClient(timeout=120.0, proxies=self.proxy or None) as client:
-                    resp = await client.post(f"{self.base}{path}", json=payload,
-                                             headers=headers, cookies=self._cookie_jar())
+                resp = await self._http().post(f"{self.base}{path}", json=payload,
+                                               headers=headers,
+                                               cookies=self._cookie_jar())
                 if resp.status_code == 200:
                     try:
                         return resp.json()

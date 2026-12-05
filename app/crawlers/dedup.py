@@ -23,6 +23,32 @@ from app.models import Movie
 # 不允许被后来数据覆盖的列（主键与排序键）
 KEEP_FIELDS = ("code_36", "code_10")
 
+# 这类字段不是「值」，而是 "[a][b]" 的多值串。已存在时不能因为
+# 原来非空就整段丢掉 —— 接口给的阵容通常比旧记录全，取并集才对。
+CODE_FIELDS = ("JAV_Idols", "Genre")
+
+
+def _split_codes(raw: str) -> list:
+    if not raw:
+        return []
+    out = []
+    for part in str(raw).strip().split("]["):
+        part = part.strip().strip("[]").strip()
+        if part:
+            out.append(part)
+    return out
+
+
+def _merge_codes(old: str, new: str) -> str:
+    """并集，保留原有顺序，后来新增的接在后面。"""
+    codes = _split_codes(old)
+    seen = set(codes)
+    for code in _split_codes(new):
+        if code not in seen:
+            seen.add(code)
+            codes.append(code)
+    return "".join(f"[{c}]" for c in codes)
+
 
 def find_existing(db, data: dict):
     """先按标题找，找不到再按 code_36 找。"""
@@ -75,6 +101,11 @@ def upsert_movie(db, data: dict, finder=None):
 
     已存在时只补空字段，不覆盖已有内容 —— 免得把手工补的封面/标记冲掉。
 
+    但 `JAV_Idols` / `Genre` 这种 "[id1][id2]" 的多值串例外，取并集：
+    原来非空就整段跳过的话，一部片先被 A 演员的爬取收录、后来 B 演员的
+    爬取又碰到它，B 就永远挂不上去 —— 表现为「演员片数总比站内少几部」
+    （役野満里奈站内 76 部，库里 68 部，少的 8 部全是这种情况）。
+
     `finder` 可换成 `find_existing_multi`：站点接口来的数据标题不带番号前缀、
     code_36 是新站 id，用默认的标题判重会漏判成新片。
     """
@@ -87,6 +118,11 @@ def upsert_movie(db, data: dict, finder=None):
 
     for key, value in data.items():
         if key in KEEP_FIELDS:
+            continue
+        if key in CODE_FIELDS:
+            merged = _merge_codes(getattr(row, key, ""), value)
+            if merged and merged != getattr(row, key, ""):
+                setattr(row, key, merged)
             continue
         if value in (None, "", 0):
             continue
