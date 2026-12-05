@@ -309,7 +309,8 @@ class Mirror:
                 break
 
     # ---------- 样例图 ----------
-    async def mirror_samples(self, limit: int = 0, probe_zero: bool = False):
+    async def mirror_samples(self, limit: int = 0, probe_zero: bool = False,
+                             probe_old: bool = False):
         self._reset_stats()
         base = self.db.query(Movie).filter(
             Movie.sample_dmm.isnot(None),
@@ -318,10 +319,12 @@ class Mirror:
         )
         if probe_zero:
             # 只挑张数未知的：这些不是没图，是爬虫没解析到张数，需要探测。
-            # 另外只处理新编码（7 位 base36）——旧编码的片在新站已经 404，
-            # DMM 上的 jp-N 全尺寸图也基本下架了，探测它们纯属浪费请求。
             base = base.filter(Movie.sample_dmm == "0")
-            base = base.filter(func.length(Movie.code_36) != 16)
+            if not probe_old:
+                # 默认只处理新编码（7 位 base36）。旧编码很多是当年抓不到
+                # DMM 时写死的假件名（cpuo/cpuopl.jpg 这种），content id
+                # 根本不存在，探测必然 404。要连它们一起试就传 --probe-old。
+                base = base.filter(func.length(Movie.code_36) != 16)
         else:
             base = base.filter(Movie.sample_dmm != "0")
         total = base.count()
@@ -410,7 +413,9 @@ def main():
     parser.add_argument("--limit", type=int, default=0, help="本次最多处理多少个对象（调试用）")
     parser.add_argument("--overwrite", action="store_true", help="已存在的文件也重新下载")
     parser.add_argument("--probe-zero", action="store_true",
-                        help="处理 sample_dmm='0' 的影片：张数未知，按 20 张逐个探测，跑完回写真实张数")
+                        help="处理 sample_dmm='0' 的影片：张数未知，逐张探测到 404，跑完回写真实张数")
+    parser.add_argument("--probe-old", action="store_true",
+                        help="配合 --probe-zero：连 16 位旧编码的影片一起探测（默认跳过）")
     args = parser.parse_args()
 
     for d in (COVER_DIR, SAMPLE_DIR, ACTRESS_DIR):
@@ -424,7 +429,8 @@ def main():
         if args.what in ("actresses", "all"):
             await mirror.mirror_actresses(args.limit)
         if args.what in ("samples", "all"):
-            await mirror.mirror_samples(args.limit, probe_zero=args.probe_zero)
+            await mirror.mirror_samples(args.limit, probe_zero=args.probe_zero,
+                                        probe_old=args.probe_old)
 
     try:
         asyncio.run(run())
