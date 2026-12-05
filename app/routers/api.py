@@ -40,17 +40,12 @@ async def get_magnetlinks(
     if gid:
         query = query.filter(JavbusMagnet.gid == gid)
     elif censored_id:
-        # 通过 censored_id 查找 gid（先查 avmoo_code_36，再查 censored_id）
+        # 影片表已经有 javbus 的 gid 了，直接用它查；查不到再按番号兜底
         avmoo_movie = db.query(AvmooMovie).filter(AvmooMovie.censored_id == censored_id).first()
-        javbus_movie = None
-        if avmoo_movie:
-            javbus_movie = db.query(JavbusMovie).filter(JavbusMovie.avmoo_code_36 == avmoo_movie.code_36).first()
-        if not javbus_movie:
-            javbus_movie = db.query(JavbusMovie).filter(JavbusMovie.censored_id == censored_id).first()
-        if javbus_movie and javbus_movie.gid:
-            query = query.filter(JavbusMagnet.gid == javbus_movie.gid)
+        if avmoo_movie and avmoo_movie.gid:
+            query = query.filter(JavbusMagnet.gid == avmoo_movie.gid)
         else:
-            # 没有 javbus gid，直接按 censored_id 查（含 btsow 来源的磁力）
+            # 没有 gid，直接按 censored_id 查（含 btsow 来源的磁力）
             query = query.filter(JavbusMagnet.censored_id == censored_id)
     magnets = query.order_by(JavbusMagnet.have_hd.desc(), JavbusMagnet.magnet_type.desc()).all()
 

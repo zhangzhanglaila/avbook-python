@@ -30,6 +30,9 @@ class AvmooMovie(Base):
     magnet_date = Column(String(30))
     sample_dmm = Column(Text)
     blogjav_img = Column(String(500))
+    # JavBus 的 gid。磁力表 avbook_javbus_magnet 用 gid 关联，
+    # 有了这一列，详情页取磁力就不用再绕 avbook_javbus_movie 那张重复表了。
+    gid = Column(String(20))
 
 
 class AvmooStar(Base):
