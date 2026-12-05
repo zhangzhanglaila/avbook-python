@@ -4,6 +4,7 @@ import re
 import os
 from bs4 import BeautifulSoup
 from app.crawlers.base import BaseCrawler
+from app.crawlers.dedup import upsert_movie
 from app.models import (
     AvmooMovie, AvmooStar, AvmooDirector, AvmooStudio,
     AvmooLabel, AvmooSeries, AvmooGenre, Crawler404
@@ -489,9 +490,10 @@ class StarMoviesCrawler(BaseCrawler):
             clean_data = {k: v for k, v in movie_data.items()
                           if k not in ('Director_name', 'Studio_name', 'Label_name',
                                        'Series_name', 'Genre_ids', 'Genre_names', 'Star_ids', 'Star_names')}
-            self.db.merge(AvmooMovie(**clean_data))
+            # 按标题判重：同一部片新旧站 code_36 不同，merge 会插成两条
+            _, is_new = upsert_movie(self.db, clean_data)
             self.db.commit()
-            return True
+            return is_new
         except Exception as e:
             self.db.rollback()
             self.log.append(f"[ERROR] 保存影片失败 {movie_data.get('code_36', '?')}: {e}")
