@@ -170,6 +170,48 @@ class StarMoviesCrawler(BaseCrawler):
         soup = BeautifulSoup(html, "lxml")
         return self._extract_movie_ids(str(soup))
 
+    async def resolve_actress_id(self, name: str, movie_ids: list[str]) -> list[str]:
+        """从搜索结果的影片反推演员 id 候选，按可能性排序。
+
+        原来靠抓影片详情页里的 /actresses/ 链接拿 id，但详情页要过 CF，
+        经常只拿到 9KB 壳页 → 拿不到 id → 整个演员退化成「只爬搜索结果
+        60 部」的老路径。这里改调 getMovie 接口看这些影片的 starId。
+
+        返回的是**候选列表**而不是单个 id：搜索结果是按名字匹配的，里面混着
+        大量合集，合集里的共演者可能比本人出现得还频繁，只取第一名会选错人。
+        调用方要拿候选逐个回查站内演员名，谁对得上用谁。
+        """
+        counts: dict[str, int] = {}
+        singles: list[str] = []
+        fetched = 0
+
+        for movie_id in movie_ids[:10]:
+            try:
+                info = await self.api.get_movie(movie_id)
+            except Exception:
+                continue
+            codes = split_codes(info.get("starId", ""))
+            if not codes:
+                continue
+            fetched += 1
+            if len(codes) == 1:
+                singles.append(codes[0])
+            for code in codes:
+                counts[code] = counts.get(code, 0) + 1
+
+        if not fetched:
+            return []
+
+        # 单体作品里出现的优先（一部片只有她一个人），其次按出现次数
+        single_set = set(singles)
+        ordered = sorted(
+            counts,
+            key=lambda c: (c in single_set, singles.count(c), counts[c]),
+            reverse=True,
+        )
+        self.log.append(f"[女优] 接口反推候选 {len(ordered)} 个：{ordered[:3]}")
+        return ordered[:8]
+
     async def get_actress_id_from_movie(self, movie_id: str, actress_name: str) -> str | None:
         """从影片详情页找到演员的新 ID"""
         url = f"{self.base_url}movies/{movie_id}"
@@ -341,7 +383,7 @@ class StarMoviesCrawler(BaseCrawler):
             self.log.append(f"[api] 演员 {actress_id} 取详情失败：{exc}")
 
         try:
-            movies = await self.api.get_movies("star", actress_id)
+            movies = await self.api.get_movies("star", actress_id, expected=count)
         except Exception as exc:
             self.log.append(f"[api] 演员 {actress_id} 取影片列表失败：{exc}，回退抓页面")
             return 0, []
@@ -352,35 +394,61 @@ class StarMoviesCrawler(BaseCrawler):
         print(f"  接口返回 {len(movies)} 部（站点标注 {count or '未知'} 部）", flush=True)
         return count or len(movies), movies
 
+    def _prime_related_cache(self) -> None:
+        """把关联表已有的 code 读进内存。
+
+        接口入库时每部片要判 4 张关联表 + 每个类别，单个演员上千部就是上万次
+        查询，占掉写库时间的大头。这些表很小，一次性读进 set 就够。
+        """
+        self._code_cache = {
+            "studio": {c for (c,) in self.db.query(Studio.code_36).all()},
+            "director": {c for (c,) in self.db.query(Director.code_36).all()},
+            "label": {c for (c,) in self.db.query(Label.code_36).all()},
+            "series": {c for (c,) in self.db.query(Series.code_36).all()},
+            "genre": {c for (c,) in self.db.query(Genre.genre_code).all()},
+            "star": {c for (c,) in self.db.query(Star.code_36).all()},
+        }
+
     def _merge_related_codes(self, row: dict) -> None:
         """给关联表占位（名字留空）。
 
         接口只给 code 不给名字，先建空名字行让页面至少能按 code 关联，
         名字等以后抓详情页或补数据时再填（merge 会覆盖空值）。
         """
-        for field, model, name_field in (
-            ("Studio", Studio, "studio_name"),
-            ("Director", Director, "director_name"),
-            ("Label", Label, "label_name"),
-            ("Series", Series, "series_name"),
+        cache = getattr(self, "_code_cache", None)
+        if cache is None:
+            self._prime_related_cache()
+            cache = self._code_cache
+
+        for field, key, model, name_field in (
+            ("Studio", "studio", Studio, "studio_name"),
+            ("Director", "director", Director, "director_name"),
+            ("Label", "label", Label, "label_name"),
+            ("Series", "series", Series, "series_name"),
         ):
             code = row.get(field)
-            if not code:
+            if not code or code in cache[key]:
                 continue
-            if not self.db.query(model).filter(model.code_36 == code).first():
-                self.db.add(model(code_36=code, code_10=hash(code) % 1000000,
-                                  **{name_field: ""}))
+            self.db.add(model(code_36=code, code_10=hash(code) % 1000000,
+                              **{name_field: ""}))
+            cache[key].add(code)
+
         for code in split_codes(row.get("Genre", "")):
-            if not self.db.query(Genre).filter(Genre.genre_code == code).first():
-                self.db.add(Genre(genre_code=code, genre_dsce=""))
+            if code in cache["genre"]:
+                continue
+            self.db.add(Genre(genre_code=code, genre_dsce=""))
+            cache["genre"].add(code)
 
     async def _ensure_star_names(self, codes: set[str]) -> None:
         """补 JAV_Idols 里还没入库的演员，名字走接口拿（比抓网页快一个数量级）。
 
         一批合集动辄牵扯几百位演员，逐个串行要二三十分钟，这里限流并发拿。
         """
-        missing = [c for c in codes
-                   if not self.db.query(Star).filter(Star.code_36 == c).first()]
+        cache = getattr(self, "_code_cache", None)
+        if cache is None:
+            self._prime_related_cache()
+            cache = self._code_cache
+        missing = [c for c in codes if c not in cache["star"]]
         if not missing:
             return
         print(f"  补 {len(missing)} 位演员的基础信息…", flush=True)
@@ -411,6 +479,7 @@ class StarMoviesCrawler(BaseCrawler):
                     self.db.merge(Star(code_36=code, code_10=hash(code) % 1000000,
                                        star_name=name, star_pic=""))
                     self.db.commit()
+                    cache["star"].add(code)
                     added += 1
                 except Exception:
                     self.db.rollback()
@@ -430,6 +499,7 @@ class StarMoviesCrawler(BaseCrawler):
         saved = skipped = failed = 0
         total = len(records)
         pending_stars: set[str] = set()
+        self._prime_related_cache()
 
         for idx, item in enumerate(records, 1):
             row = api_movie_to_row(item)
@@ -576,33 +646,84 @@ class StarMoviesCrawler(BaseCrawler):
             "Star_names": star_names,
         }
 
-    async def crawl_actress(self, name: str, max_movies: int | None = None) -> list[str]:
-        """爬取单个女优的所有影片"""
+    def _lookup_known_star_id(self, name: str) -> str | None:
+        """库里已经有站内 id 就直接用，别再去搜索页猜。
+
+        站内 id 是 7 位小写字母数字；库里的 16 位 hex 是旧站 id（h16 生成的），
+        站点上查不到，不能拿来当演员 id。
+        """
+        rows = self.db.query(Star).filter(Star.star_name == name).all()
+        for row in rows:
+            if re.fullmatch(r"[a-z0-9]{7}", row.code_36 or ""):
+                return row.code_36
+        return None
+
+    async def _pick_by_site_name(self, candidates: list[str], name: str) -> str | None:
+        """在候选 id 里找出站内演员名和 name 对得上的那一个。
+
+        搜索结果是按名字匹配的，里面混着大量合集；合集里的共演者可能比本人
+        出现得还频繁，只看出现次数会选成别人 —— 实际就选错过一次：把某位
+        3,159 部作品的高产共演者当成了只有 959 部的本人。
+        """
+        for code in candidates:
+            try:
+                info = await self.api.get_star(code)
+            except Exception:
+                continue
+            site_name = info.get("starName_ja") or info.get("starName_en") or ""
+            if not site_name:
+                continue
+            if site_name in name or name in site_name:
+                self.log.append(f"[女优] 候选 {code} 名称匹配「{site_name}」")
+                return code
+        self.log.append(f"[女优] {len(candidates)} 个候选都核对不上「{name}」")
+        return None
+
+    async def crawl_actress(self, name: str, max_movies: int | None = None,
+                            actress_id: str | None = None) -> list[str]:
+        """爬取单个女优的所有影片。
+
+        `actress_id` 显式传入时直接用它，不再搜索 —— 搜索页经常被 CF 限流
+        返回 9KB 壳页，而且中文名和站内日文名对不上（椿里香 / 椿りか），
+        靠名字猜 id 容易出错。库里有 id 就传进来最稳。
+        """
         self.log.append(f"\n{'='*50}")
-        self.log.append(f"[女优] 开始搜索: {name}")
+        self.log.append(f"[女优] 开始爬取: {name}（id={actress_id or '待解析'}）")
 
-        # 1. 搜索女优
-        movie_ids = await self.search_actress(name)
-        if not movie_ids:
-            self.log.append(f"[女优] 搜索无结果: {name}")
-            return []
-
-        self.log.append(f"[女优] 搜索到 {len(movie_ids)} 部影片")
-
-        # 2. 从第一个影片找到演员 ID
-        actress_id = None
-        for mid in movie_ids[:3]:
-            actress_id = await self.get_actress_id_from_movie(mid, name)
-            if actress_id:
-                break
-            await asyncio.sleep(0.5)
-
+        # 1. 优先用显式 id / 库里已有的站内 id；没有再走「搜索 → 反推 → 核名」
         if not actress_id:
-            self.log.append(f"[女优] 未找到演员 ID: {name}，仅爬取搜索结果")
-            # 直接爬搜索结果中的影片
-            selected = self._limited_movies(movie_ids, max_movies)
-            await self._crawl_movies(selected, name)
-            return selected
+            actress_id = self._lookup_known_star_id(name)
+        movie_ids: list[str] = []
+        if actress_id:
+            print(f"  使用演员 id {actress_id}，直接走接口", flush=True)
+            self.log.append(f"[女优] 使用 id: {actress_id}")
+        else:
+            movie_ids = await self.search_actress(name)
+            if not movie_ids:
+                self.log.append(f"[女优] 搜索无结果: {name}")
+                return []
+
+            self.log.append(f"[女优] 搜索到 {len(movie_ids)} 部影片")
+
+            # 2. 反推候选 id：先走接口，拿不到再退回抓详情页
+            candidates = await self.resolve_actress_id(name, movie_ids)
+            if not candidates:
+                for mid in movie_ids[:3]:
+                    fallback = await self.get_actress_id_from_movie(mid, name)
+                    if fallback:
+                        candidates = [fallback]
+                        break
+                    await asyncio.sleep(0.5)
+
+            if candidates:
+                actress_id = await self._pick_by_site_name(candidates, name)
+
+            if not actress_id:
+                self.log.append(f"[女优] 未能确认演员 ID: {name}，仅爬取搜索结果")
+                print(f"  ! 没能确认「{name}」的站内 id，只爬搜索结果", flush=True)
+                selected = self._limited_movies(movie_ids, max_movies)
+                await self._crawl_movies(selected, name)
+                return selected
 
         self.log.append(f"[女优] 找到演员 ID: {actress_id}")
 

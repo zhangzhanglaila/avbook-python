@@ -147,14 +147,28 @@ class AvmooApi:
         data = await self._post("/jav/data/api/getStar", [star_id, self.lang])
         return data.get("data") or {}
 
+    async def get_movie(self, movie_id: str) -> dict:
+        """单片详情。字段与列表接口一致，另外能直接拿到该片的 starId。"""
+        data = await self._post("/jav/data/api/getMovie", [movie_id, self.lang])
+        return data.get("data") or {}
+
     async def get_movies(self, kind: str, key: str, page_size: int = 60,
-                         max_pages: int = 60) -> list[dict]:
+                         max_pages: int = 60, expected: int = 0) -> list[dict]:
         """翻完所有页，返回全部影片记录。
 
         kind 用 "star"（演员）/ "genre"（类别）等，与前端一致。
+
+        **必须传 expected（getStar 给的 movieCount）**：页码超过真实页数时
+        接口不会返回空数组，而是继续吐全站影片 —— 实测按演员翻到第 51 页
+        仍返回 60 条别人的片，一路翻下去能凑出 3000 部（该演员其实只有 959 部）。
+        按 movieCount 算出页数上限，才不会把全站影片算到某个人头上。
         """
+        page_cap = max_pages
+        if expected > 0:
+            page_cap = min(max_pages, (expected + page_size - 1) // page_size)
+
         movies: list[dict] = []
-        for page in range(1, max_pages + 1):
+        for page in range(1, page_cap + 1):
             data = await self._post(
                 "/jav/data/api/getFilterMovies",
                 [kind, key, self.lang, page_size, page],
@@ -163,6 +177,8 @@ class AvmooApi:
             if not batch:
                 break
             movies.extend(batch)
+            if expected > 0 and len(movies) >= expected:
+                break
             if len(batch) < page_size:
                 break
             await asyncio.sleep(0.3)
