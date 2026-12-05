@@ -500,24 +500,54 @@ class StarMoviesCrawler(BaseCrawler):
             return False
 
     async def _crawl_movies(self, movie_ids: list[str], actress_name: str) -> int:
-        """爬取影片列表"""
+        """爬取影片列表。
+
+        flaresolverr 抓一个详情页要 40~60 秒，一位演员 60 部就是 40 多分钟，
+        以前只在演员结束时打一行汇总，中途看日志完全没有动静。
+        这里改成每部片实时打印一行（含耗时），方便判断是真在跑还是卡住了。
+        """
+        import time
+
         saved = 0
-        for movie_id in movie_ids:
+        skipped = 0
+        failed = 0
+        total = len(movie_ids)
+        print(f"  待爬 {total} 部（库里已有的直接跳过）", flush=True)
+
+        for idx, movie_id in enumerate(movie_ids, 1):
             # 跳过已存在
             existing = self.db.query(AvmooMovie).filter(AvmooMovie.code_36 == movie_id).first()
             if existing:
+                skipped += 1
                 continue
 
+            t0 = time.monotonic()
             movie_data = await self.crawl_movie(movie_id)
+            cost = time.monotonic() - t0
+
             if not movie_data:
+                failed += 1
+                print(f"    [{idx}/{total}] {movie_id} 解析失败 {cost:.0f}s", flush=True)
                 continue
 
-            if await self._save_movie_data(movie_data):
+            is_new = await self._save_movie_data(movie_data)
+            if is_new:
                 saved += 1
-                self.log.append(f"[movie] saved {movie_id} ({saved}/{len(movie_ids)})")
+            tag = "新增" if is_new else "合并"
+            print(
+                f"    [{idx}/{total}] {movie_data.get('censored_id', '?'):<12} "
+                f"{(movie_data.get('movie_title') or '')[:24]:<26} "
+                f"smp={movie_data.get('sample_dmm', '0'):>2} {tag} 累计{saved} {cost:.0f}s",
+                flush=True,
+            )
 
             await asyncio.sleep(0.5)
 
+        print(
+            f"  {actress_name} 完成：共 {total} 部，跳过已存在 {skipped}，"
+            f"失败 {failed}，新增 {saved}",
+            flush=True,
+        )
         self.log.append(f"[女优] {actress_name} 完成，新增 {saved} 部影片")
         return saved
 
