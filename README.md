@@ -236,6 +236,67 @@ docker exec avbook-python-mysql-1 bash -c "mysqldump -uroot -pavbook123 --defaul
 - 建议先执行 `avmoo`，再执行 `javbus_avmoo`，因为后者依赖已有番号。
 - `avmoo` 主要爬首页列表可翻到的数据，不等于全站全量数据。
 
+### 演员作品全量补全（接口方案）
+
+站点的演员页是 Quasar + `q-infinite-scroll`：服务端渲染只吐首屏 60 条，往下翻由前端发 XHR 加载。所以**直接抓 HTML 永远只能拿到 60 部**，改分页参数也没用。
+
+正确做法是绕过页面，直接调站点自己的 JSON 接口：
+
+| 接口 | 请求体 | 作用 |
+|---|---|---|
+| `POST /jav/data/api/getStar` | `["<star_id>", "cn"]` | 演员详情，`movieCount` 是站点标注的作品数 |
+| `POST /jav/data/api/getFilterMovies` | `["star", "<star_id>", "cn", 60, <page>]` | 第 N 页 60 条，最后一维是页码 |
+| `POST /jav/data/api/getMovie` | `["<movie_id>", "cn"]` | 单片详情，另有完整的 `starId` |
+
+实现见 `app/crawlers/avmoo_api.py`，跑批见 `scripts/run_stars_via_api.py`。
+
+#### 接口是怎么找到的
+
+页面上的数据由前端渲染，抓 HTML 看不到接口地址。可行手段是用 Playwright 打开页面、滚动触发无限滚动，同时监听 XHR：
+
+```python
+page.on("request", lambda r: print(r.url, r.post_data) if "api" in r.url else None)
+```
+
+#### 为什么快了一个数量级
+
+| 环节 | 老路径（逐部抓详情页） | 接口路径 |
+|---|---|---|
+| 单部数据来源 | 1 个 HTML 页面 + BeautifulSoup 解析 | 一次 POST 回来 60 部 |
+| Cloudflare 挑战 | 每部都要过，单次约 40 秒且常失败 | 整轮只过一次，cookie 复用 |
+| 单部耗时 | 约 1~2 分钟 | 约 0.1 秒 |
+
+实测：610 部原本逐部抓要两个多小时，走接口几十秒；1,185 部 105 秒；10,820 部（17 位演员）22 分钟，平均约 8 部/秒。
+
+#### 五个必须注意的点
+
+1. **先过一次 CF，再复用会话。** FlareSolverr 返回 `cookies` + `userAgent`，调接口时必须带上同一组，否则拿到的还是挑战页。
+2. **会话刷新要加锁。** 并发补演员时每个协程都会撞到 cookie 过期，各自跑一遍 40 秒的挑战会互相排队。用 `asyncio.Lock` + 「30 秒内刚刷过就复用」兜住。
+3. **HTTP 客户端要复用。** 每页新建 `httpx.AsyncClient` 就要重做一次 TLS 握手，握手成本比接口本身还高。实测复用连接池后，1,185 部从十几分钟降到 105 秒。
+4. **翻页要按 `movieCount` 封顶。** 筛选键不被站点识别时接口不报错，而是**退化成全站列表**——曾因此一次拉回 3,000 条互不相干的影片。按 `ceil(movieCount / 60)` 算页数上限。
+5. **判重必须带番号，合并要取并集。** 接口的标题不带番号前缀、`code_36` 是新站 id，只按 code 或标题会把同一部片再插一遍。用 `dedup.find_existing_multi`：`code_36` → `censored_id` → `movie_title`。命中已存在记录时，`JAV_Idols` / `Genre` 这类多值串要取**并集**而不是整段跳过，否则一部片先被 A 演员收录、B 演员就永远挂不上去（表现为演员片数总比站点少几部）。
+
+#### 对账时别看 movieCount 就下结论
+
+`getStar.movieCount` 数的是**站点条目数**，同一部片可能被拆成多条（AI 重制版、不同画质、合集拆条）。实测麻美ゆま官方 1,185 条，映射到库里只有 930 部不同影片，其中 237 部被多条记录指向。库内片数略低于 `movieCount` 属正常，不等于漏爬。
+
+#### 常用命令
+
+```bash
+# 按「显示名=站内 id」补全指定演员
+docker exec -w /app -e PYTHONPATH=/app avb_web \
+  python scripts/run_stars_via_api.py "椿里香=kqemxgk" "julia=ekqppvn"
+
+# 合并新旧站 id 造成的同名演员记录（先 --dry-run 看配对）
+docker exec avb_web python /app/scripts/merge_star_duplicates.py --dry-run
+docker exec avb_web python /app/scripts/merge_star_duplicates.py
+
+# 回填 movie_count —— 合并或补爬之后必须跑，否则演员列表还显示旧片数
+docker exec avb_web python /app/scripts/refresh_star_counts.py
+```
+
+站内 id 怎么拿：优先用库里的 `avbook_star.code_36`（7 位 base36）；拿不到就拿一部已知番号反查——番号 → `avbook_movie.JAV_Idols` → 演员。比按中文译名搜索可靠，因为站内是日文名（椿里香 / 椿りか、紫堂留衣 / 紫堂るい）。
+
 ### 当前爬虫状态
 
 | 爬虫 | 状态 | 说明 |
@@ -286,6 +347,23 @@ copy .env.example .env
 }
 ```
 
+#### 影片列表的封面全是 nowprinting 占位图
+
+封面地址本身是有的（`avbook_movie.movie_pic_cover` 基本没有空值），页面通过 `/img?u=...` 由服务端代理取图。`app/routers/img.py` 里有一份**图片域名白名单**，请求的主机不在名单里会直接回 404，前端 `<img onerror>` 就替换成占位图。
+
+最容易踩的是走接口爬进来的新片：它们的封面在 `file.netcdn.space`（形如 `/storage/dmm/movies/<content_id>/poster/pl.jpg`），和白名单里原有的 `pics.dmm.co.jp`、`jp.netcdn.space` 不是同一个域。列表按发行日期倒序，新片正好排在最前面，于是表现为「前几页几乎全是灰图」。
+
+排查一条就知道：
+
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' \
+  "http://localhost:8000/img?u=https%3A%2F%2Ffile.netcdn.space%2Fstorage%2Fdmm%2Fmovies%2Fxvsr00915%2Fposter%2Fpl.jpg"
+```
+
+返回 404 就是白名单问题，补进 `ALLOWED_HOSTS` 后重启。`_fetch()` 还会在 `pics.dmm.co.jp` / `jp.netcdn.space` / `file.netcdn.space` 之间自动换源，任一家被墙都能兜住。
+
+注意区分另一种情况：如果白名单没问题但图还是占位图，可能是源站确实没有这张图——DMM 缺图时返回固定大小的占位图（大图 19,378 字节、小图 2,732 字节），代码里按长度识别并跳过。
+
 #### 如何从原版 Laragon 导入数据？
 
 ```bash
@@ -304,11 +382,13 @@ avbook-python/
 │   ├── crawlers/              # 爬虫模块
 │   │   ├── base.py            # 爬虫基类
 │   │   ├── avmoo.py           # AVMOO 影片爬虫
+│   │   ├── avmoo_api.py       # AVMOO JSON 接口客户端（走接口，不抓页面）
 │   │   ├── avmoo_genre.py     # AVMOO 类型爬虫
 │   │   ├── javbus.py          # JavBus 影片和磁力爬虫
 │   │   ├── javlib.py          # JAVLibrary 评分爬虫
 │   │   ├── priority.py        # 重点数据爬取流程
 │   │   ├── star_movies.py     # 演员全部作品爬虫
+│   │   ├── dedup.py           # 影片判重（code/番号/标题三重匹配）
 │   │   ├── cleanup.py         # 数据清理工具
 │   │   └── cli.py             # 命令行入口
 │   ├── routers/               # FastAPI 路由
@@ -321,6 +401,9 @@ avbook-python/
 ├── scripts/                   # 运维脚本
 │   ├── import_javbus.py       # 从 JavBus 增量导入
 │   ├── mirror_images.py       # 图片本地化镜像
+│   ├── run_stars_via_api.py   # 走接口批量补全演员作品
+│   ├── merge_star_duplicates.py # 合并新旧站 id 造成的同名演员
+│   ├── refresh_star_counts.py # 回填 avbook_star.movie_count
 │   ├── db_dump.py             # 数据库导出（其它备份脚本都调它）
 │   ├── backup_db.py           # 备份入口（薄封装 db_dump）
 │   ├── crawl_and_backup.py    # 抓取 + 备份一体化
@@ -583,6 +666,38 @@ Notes:
 - Run `avmoo` before `javbus_avmoo`, because JavBus enrichment depends on existing movie IDs.
 - `avmoo` crawls index/list pages; it is not a full-site dump.
 
+### Full Actor Filmography (JSON API Path)
+
+The actor page is a Quasar app using `q-infinite-scroll`. Server-side rendering emits only the first 60 rows; everything below is loaded by XHR. **Scraping the HTML caps you at 60 movies** no matter what page parameter you pass.
+
+The reliable way is to call the site's own JSON endpoints instead of the page:
+
+| Endpoint | Body | Purpose |
+|---|---|---|
+| `POST /jav/data/api/getStar` | `["<star_id>", "cn"]` | Actor details; `movieCount` is the site's entry count |
+| `POST /jav/data/api/getFilterMovies` | `["star", "<star_id>", "cn", 60, <page>]` | 60 rows per page; last element is the page number |
+| `POST /jav/data/api/getMovie` | `["<movie_id>", "cn"]` | Single movie, including the full `starId` |
+
+See `app/crawlers/avmoo_api.py` for the client and `scripts/run_stars_via_api.py` for batch runs.
+
+**Finding the endpoints.** Data is client-rendered, so the HTML has no endpoint URLs. Open the page with Playwright, scroll to trigger infinite scroll, and log XHR:
+
+```python
+page.on("request", lambda r: print(r.url, r.post_data) if "api" in r.url else None)
+```
+
+**Why it is an order of magnitude faster.** The old path fetched one detail page per movie and paid a Cloudflare challenge every time (~40 s each, often failing), roughly 1-2 minutes per movie. The API path clears Cloudflare once per run, reuses the cookie, and returns 60 movies per POST. Measured: 610 movies went from over two hours to under a minute; 1,185 movies in 105 s; 10,820 movies (17 actors) in 22 minutes, about 8 movies/s.
+
+**Five things that will bite you:**
+
+1. **Solve Cloudflare once, then reuse the session.** FlareSolverr returns `cookies` + `userAgent`; both must be sent with API calls or you get the challenge page again.
+2. **Lock the session refresh.** Concurrent actor crawls all hit cookie expiry and would each run a 40 s challenge in turn. Guard with `asyncio.Lock` plus "reuse if refreshed within 30 s".
+3. **Reuse the HTTP client.** Creating a new `httpx.AsyncClient` per page repeats the TLS handshake, which costs more than the request itself. Reusing the pool took 1,185 movies from several minutes down to 105 s.
+4. **Cap paging by `movieCount`.** When the filter key is not recognized the endpoint does not error — it silently **degrades to the full-site listing**. That once pulled 3,000 unrelated movies in one go. Bound pages by `ceil(movieCount / 60)`.
+5. **Dedupe on the movie code, and merge multi-value fields.** API titles carry no code prefix and `code_36` is the new-site ID, so matching on code or title alone re-inserts existing movies. Use `dedup.find_existing_multi`: `code_36` → `censored_id` → `movie_title`. On a match, `JAV_Idols` / `Genre` must be **unioned**, not skipped, or a movie first imported by actor A never gets linked to actor B.
+
+**Do not compare `movieCount` directly.** It counts site entries, and the site splits one movie into several (AI remasters, different quality tiers, split compilations). For one actor, 1,185 official entries mapped to only 930 distinct movies, with 237 movies referenced by multiple entries. A library count slightly below `movieCount` is expected and does not mean data is missing.
+
 ### Current Crawler Status
 
 | Crawler | Status | Notes |
@@ -643,6 +758,23 @@ Example:
 docker exec -i avbook-python-mysql-1 mysql -u root -pavbook123 avbook < laragon_data.sql
 ```
 
+#### Movie covers all show the nowprinting placeholder
+
+Cover URLs exist (`avbook_movie.movie_pic_cover` is essentially never empty); pages proxy them through `/img?u=...`. `app/routers/img.py` keeps an **allowlist of image hosts** and returns 404 for anything else, which makes the `<img onerror>` swap to the placeholder.
+
+The common trap is movies imported through the JSON API: their covers live on `file.netcdn.space` (`/storage/dmm/movies/<content_id>/poster/pl.jpg`), a different host from the `pics.dmm.co.jp` and `jp.netcdn.space` entries the allowlist started with. Since the list is sorted by release date descending, those brand-new movies sit on the first pages — which looks like "the first few pages are all grey".
+
+One request tells you:
+
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' \
+  "http://localhost:8000/img?u=https%3A%2F%2Ffile.netcdn.space%2Fstorage%2Fdmm%2Fmovies%2Fxvsr00915%2Fposter%2Fpl.jpg"
+```
+
+A 404 means the allowlist is the problem; add the host to `ALLOWED_HOSTS` and restart. `_fetch()` also falls back across `pics.dmm.co.jp` / `jp.netcdn.space` / `file.netcdn.space`, so one blocked host does not blank the page.
+
+Different case, same symptom: if the allowlist is fine but you still see placeholders, the source may genuinely lack the image — DMM returns fixed-size placeholders (19,378 bytes for large, 2,732 for small), which the code detects by length and skips.
+
 ### Project Structure
 
 ```text
@@ -651,11 +783,13 @@ avbook-python/
 │   ├── crawlers/              # Crawler modules
 │   │   ├── base.py            # Base crawler utilities
 │   │   ├── avmoo.py           # AVMOO movie crawler
+│   │   ├── avmoo_api.py       # AVMOO JSON API client (no page scraping)
 │   │   ├── avmoo_genre.py     # AVMOO genre crawler
 │   │   ├── javbus.py          # JavBus movie and magnet crawler
 │   │   ├── javlib.py          # JAVLibrary rating crawler
 │   │   ├── priority.py        # Priority crawling workflow
 │   │   ├── star_movies.py     # Actor filmography crawler
+│   │   ├── dedup.py           # Movie dedupe (code / censored_id / title)
 │   │   ├── cleanup.py         # Data cleanup tool
 │   │   └── cli.py             # CLI entrypoint
 │   ├── routers/               # FastAPI routers
@@ -668,6 +802,9 @@ avbook-python/
 ├── scripts/                   # Operational scripts
 │   ├── import_javbus.py       # Incremental import from JavBus
 │   ├── mirror_images.py       # Mirror images to local disk
+│   ├── run_stars_via_api.py   # Batch actor backfill via JSON API
+│   ├── merge_star_duplicates.py # Merge duplicate actors (new/old site IDs)
+│   ├── refresh_star_counts.py # Backfill avbook_star.movie_count
 │   ├── db_dump.py             # Database dump (shared by all backup scripts)
 │   ├── backup_db.py           # Backup entrypoint (thin wrapper)
 │   ├── crawl_and_backup.py    # Crawl + backup pipeline
