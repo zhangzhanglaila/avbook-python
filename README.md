@@ -297,6 +297,125 @@ docker exec avb_web python /app/scripts/refresh_star_counts.py
 
 站内 id 怎么拿：优先用库里的 `avbook_star.code_36`（7 位 base36）；拿不到就拿一部已知番号反查——番号 → `avbook_movie.JAV_Idols` → 演员。比按中文译名搜索可靠，因为站内是日文名（椿里香 / 椿りか、紫堂留衣 / 紫堂るい）。
 
+### 封面 / 样例图 / 头像本地化
+
+三类图片都从源站搬到本地（`app/static/local/`），页面只读本地文件，源站挂掉不影响浏览。搬运脚本是 `scripts/mirror_images.py`。
+
+```bash
+# 封面 → static/local/covers/<censored_id>.jpg
+docker exec -w /app -e PYTHONPATH=/app avb_web python -m scripts.mirror_images --what covers
+
+# 样例图 → static/local/samples/<censored_id>/1.jpg ...
+docker exec -w /app -e PYTHONPATH=/app avb_web python -m scripts.mirror_images --what samples --workers 32
+
+# 演员头像 → static/local/actress/
+docker exec -w /app -e PYTHONPATH=/app avb_web python -m scripts.mirror_images --what actresses
+```
+
+#### 样例图大面积缺失的三个独立原因
+
+症状都是「样例目录是空的」，但成因完全不同，**不要当成一个问题去查**。
+
+**原因一：`replace()` 剥不动完整 URL**
+
+老代码想从封面地址反推 DMM 的 content id：
+
+```python
+cover = cover.replace("digital/", "").replace("pl.jpg", "")
+return [f"digital/video/{cover}jp-{i}.jpg" for i in range(1, n + 1)]
+```
+
+它假设封面永远是老站那种相对路径。三种存法只有一种成立：
+
+| 封面实际长相 | 剥完变成 | 拼出的样例地址 | 结果 |
+|---|---|---|---|
+| `mmnd00165/mmnd00165pl.jpg` | `mmnd00165/mmnd00165` | `digital/video/mmnd00165/mmnd00165jp-1.jpg` | 正确 |
+| `https://pics.dmm.co.jp/digital/video/x/xpl.jpg` | `https://pics.dmm.co.jp/video/x/x` | `digital/video/https://pics.dmm.co.jp/...` | 垃圾 |
+| `https://file.netcdn.space/storage/dmm/movies/xvsr00915/poster/pl.jpg` | `https://.../poster/` | `digital/video/https://.../poster/jp-1.jpg` | 垃圾 |
+
+`replace()` 只能删子串，没法从一条完整 URL 里把路径分量抠出来。而**接口导入的封面全是完整 URL**，于是这 3,246 部影片每张样例图都 404。
+
+修法是 `content_id()`：先用 `urlparse` 取 path，再按路径形状识别——`/movies/<cid>/poster/pl.jpg` 取倒数第三段，`<cid>/<cid>pl.jpg` 取倒数第二段。这个函数里已经把三种封面写法的例子写进注释了，别退回用字符串替换。
+
+**原因二：站点改版把爬虫弄瞎，又被筛选条件二次挡掉**
+
+这是双杀。DMM 详情页的样例区从 `<a class="sample-box">` 改成了 `<button class="sample-button">`，爬虫还在找老选择器，一张都匹配不到，`sample_dmm` 一律记成 `0`。
+
+而 mirror 的选片条件是 `filter(Movie.sample_dmm != '0')`——于是这批影片**从头到尾没进过队列**。一个解析 bug 加一条筛选条件，两边都不报错，症状就是「样例区一片空白」。
+
+修法是 `base.count_sample_images()`，按 `新 → 老 → 正则兜底` 三级去数。
+
+**原因三：老片就是没跑完**
+
+还有一批 `sample_dmm` 有张数、条件也符合，但当年的 mirror 跑到一半停了。这类不用改代码，重跑一遍就补上。
+
+#### 有些样例图补不回来，别反复重试
+
+`sample_dmm='0'` 的影片里有约 7,000 部，探测确认是**源站真的下架了**：按编码形态分层各抽 25 部（正常新编码 / `cpuo` 这种旧站假件名 / 其它），命中 0/75；换成「逐张探测到 404 为止」的跑法也是 0 保存。
+
+这些片**封面还在** DMM 上，但大图已经被清掉，换任何 URL 拼法都拿不到。
+
+结论：这批不要当常规补齐目标。`--probe-zero` / `--probe-old` 只用于确认，成本极高（每部要探 42 个地址）且必然失败。
+
+#### 怎么统计真实缺口
+
+别只看日志里的「新存」，那个含重复计数。可靠做法是拿数据库番号清单跟文件系统对差集：
+
+```bash
+# 1. 导出爬取范围内的番号
+docker exec avbook-python-mysql-1 mysql -uroot -pavbook123 -N avbook \
+  -e "SELECT censored_id FROM avbook_movie WHERE sample_dmm REGEXP '^[1-9][0-9]*$' AND movie_pic_cover<>''" \
+  > logs/all_sample_cids.txt
+
+# 2. 列出已有非空目录（必须在容器里做，Windows 挂载卷上 find 十万个文件极慢）
+docker exec avb_web sh -c "cd /app/app/static/local/samples && \
+  find . -mindepth 1 -maxdepth 1 -type d -not -empty | sed 's#^\./##' | LC_ALL=C sort > /app/logs/have_dirs.txt"
+
+# 3. 求差集
+docker exec avb_web sh -c "cd /app/logs && LC_ALL=C sort all_sample_cids.txt > cids_sorted.txt && \
+  LC_ALL=C comm -23 cids_sorted.txt have_dirs.txt | wc -l"
+```
+
+`comm` 两边必须用同一种排序（都加 `LC_ALL=C`）。MySQL 的 collation 和 shell 排序不一致时会算出错误的差集，而且不报错。
+
+#### 封面全是灰图：`/img` 代理白名单漏了域名
+
+页面上的图都过 `/img?u=...` 由服务端拉取缓存，白名单在 `app/routers/img.py` 的 `ALLOWED_HOSTS`。漏一个域名，对应封面的请求就全部 404，前端 `onerror` 换成 `nowprinting` 占位图。
+
+`file.netcdn.space` 曾经漏掉——它是接口 `getFilterMovies` 返回的 `posterLarge` 域名，所以**走接口导入的片封面全是灰图**。而列表按发布日期倒序，新片排最前，看起来就是「首页前两页全是占位图」。
+
+一条 curl 就能区分两种失败：
+
+```bash
+curl -sI "http://localhost:8010/img?u=https://file.netcdn.space/storage/dmm/movies/xvsr00915/poster/pl.jpg" | head -1
+```
+
+`404` 是白名单问题；`200` 但图片很小（19,378 / 2,732 / 3,424 字节）是源站给的占位图，说明这张图本来就没有，改代码没用。
+
+同一部片的封面在 DMM 有三个 CDN 形态，任一可用即可，`_alternates()` 会自动回退：
+
+```text
+https://file.netcdn.space/storage/dmm/movies/<cid>/poster/pl.jpg
+https://pics.dmm.co.jp/digital/video/<cid>/<cid>pl.jpg
+https://jp.netcdn.space/digital/video/<cid>/<cid>pl.jpg
+```
+
+#### `--workers` 并行的是「影片数」，不是「图片数」
+
+这条最容易看错。`_mirror_one_samples()` 是**单片串行**的——逐张下，撞到第一张 404 就 `break`（因为 `sample_dmm` 常把 20 当上限而实际只有 8 张）。而信号量加在单张 `_save` 上，所以**同时真正在飞的请求数 ≈ 并行下载的影片数**，每部片只贡献 1 个在飞请求。
+
+后果：`--workers 16` 名义 16 并发，实际就是 16 个请求，机器大部分时间闲着。实测 33 分钟只走 2,200/13,351 部，而容器 CPU 只有 7%、内存 179 MB。
+
+判断该不该调大，看容器 CPU：
+
+```bash
+docker stats avb_web --no-stream
+```
+
+个位数就放心加倍。16 → 32 之后从 3.6 张/秒提到 6.6 张/秒，接近翻倍。
+
+调大需要重启，**重启是无损的**：已存在的文件在 `_save` 里先 stat 到就 skip，跑过的部分只会被快速 listdir 一遍，不重新下载。
+
 ### 当前爬虫状态
 
 | 爬虫 | 状态 | 说明 |
@@ -348,6 +467,8 @@ copy .env.example .env
 ```
 
 #### 影片列表的封面全是 nowprinting 占位图
+
+> 这里只给结论。完整排查过程（三种 CDN 形态、按字节长度识别占位图、样例图连带问题）见上面「封面 / 样例图 / 头像本地化」章节。
 
 封面地址本身是有的（`avbook_movie.movie_pic_cover` 基本没有空值），页面通过 `/img?u=...` 由服务端代理取图。`app/routers/img.py` 里有一份**图片域名白名单**，请求的主机不在名单里会直接回 404，前端 `<img onerror>` 就替换成占位图。
 
@@ -698,6 +819,117 @@ page.on("request", lambda r: print(r.url, r.post_data) if "api" in r.url else No
 
 **Do not compare `movieCount` directly.** It counts site entries, and the site splits one movie into several (AI remasters, different quality tiers, split compilations). For one actor, 1,185 official entries mapped to only 930 distinct movies, with 237 movies referenced by multiple entries. A library count slightly below `movieCount` is expected and does not mean data is missing.
 
+### Image Localization (Covers, Samples, Portraits)
+
+All three image types are mirrored into `app/static/local/`, so the UI reads local files and keeps working when the upstream CDNs are unreachable. The mirror script is `scripts/mirror_images.py`.
+
+```bash
+# Covers → static/local/covers/<censored_id>.jpg
+docker exec -w /app -e PYTHONPATH=/app avb_web python -m scripts.mirror_images --what covers
+
+# Samples → static/local/samples/<censored_id>/1.jpg ...
+docker exec -w /app -e PYTHONPATH=/app avb_web python -m scripts.mirror_images --what samples --workers 32
+
+# Actor portraits → static/local/actress/
+docker exec -w /app -e PYTHONPATH=/app avb_web python -m scripts.mirror_images --what actresses
+```
+
+#### Three unrelated causes of missing samples
+
+The symptom is always "the sample directory is empty", but these are three separate bugs. Do not investigate them as one.
+
+**Cause 1: `replace()` cannot strip a full URL.** The old code derived the DMM content id from the cover string:
+
+```python
+cover = cover.replace("digital/", "").replace("pl.jpg", "")
+return [f"digital/video/{cover}jp-{i}.jpg" for i in range(1, n + 1)]
+```
+
+It assumed covers are always old-site relative paths. Only one of the three storage forms satisfies that assumption:
+
+| Cover as stored | After stripping | Resulting sample URL | Verdict |
+|---|---|---|---|
+| `mmnd00165/mmnd00165pl.jpg` | `mmnd00165/mmnd00165` | `digital/video/mmnd00165/mmnd00165jp-1.jpg` | correct |
+| `https://pics.dmm.co.jp/digital/video/x/xpl.jpg` | `https://pics.dmm.co.jp/video/x/x` | `digital/video/https://pics.dmm.co.jp/...` | garbage |
+| `https://file.netcdn.space/storage/dmm/movies/xvsr00915/poster/pl.jpg` | `https://.../poster/` | `digital/video/https://.../poster/jp-1.jpg` | garbage |
+
+`replace()` deletes substrings; it cannot extract a path segment from a URL. **Covers coming from the JSON API are always full URLs**, so all 3,246 API-imported movies returned 404 for every sample.
+
+The fix is `content_id()`: take the path via `urlparse`, then match the shape — `/movies/<cid>/poster/pl.jpg` uses the third segment from the end, `<cid>/<cid>pl.jpg` the second. The three cover forms are documented in that function's docstring; do not regress to string replacement.
+
+**Cause 2: a site redesign blinded the parser, and a filter blocked the rest.** The detail page changed its sample block from `<a class="sample-box">` to `<button class="sample-button">`. The crawler still looked for the old selector, matched nothing, and recorded `sample_dmm = '0'`. Meanwhile the mirror task filters on `Movie.sample_dmm != '0'`, so these movies **never entered the queue**. Neither failure raises an error, and the result is a blank sample section.
+
+The fix is `base.count_sample_images()`, which tries the new structure, then the old one, then a regex fallback.
+
+**Cause 3: older runs simply never finished.** Some movies have a valid sample count and pass the filter, but a past mirror run stopped early. No code change needed — just re-run.
+
+#### Some samples cannot be recovered — stop retrying
+
+About 7,000 movies have `sample_dmm = '0'`. Probing confirmed the upstream images were **delisted**: a stratified sample of 25 per code shape (normal new codes / legacy fake names like `cpuo` / others) hit 0 of 75; the "probe until 404" pass saved 0 as well.
+
+Their **covers still exist** on DMM, but the large samples are gone. No URL construction will bring them back.
+
+Treat this group as out of scope. `--probe-zero` and `--probe-old` are for confirmation only — they are expensive (up to 42 requests per movie) and guaranteed to fail.
+
+#### Measuring the real gap
+
+Do not trust the `新存` counter in the log; it double-counts. Compare the database list against the filesystem instead:
+
+```bash
+# 1. Export the in-scope movie codes
+docker exec avbook-python-mysql-1 mysql -uroot -pavbook123 -N avbook \
+  -e "SELECT censored_id FROM avbook_movie WHERE sample_dmm REGEXP '^[1-9][0-9]*$' AND movie_pic_cover<>''" \
+  > logs/all_sample_cids.txt
+
+# 2. List non-empty directories (run inside the container — find over 100k files on a Windows bind mount is unusably slow)
+docker exec avb_web sh -c "cd /app/app/static/local/samples && \
+  find . -mindepth 1 -maxdepth 1 -type d -not -empty | sed 's#^\./##' | LC_ALL=C sort > /app/logs/have_dirs.txt"
+
+# 3. Diff
+docker exec avb_web sh -c "cd /app/logs && LC_ALL=C sort all_sample_cids.txt > cids_sorted.txt && \
+  LC_ALL=C comm -23 cids_sorted.txt have_dirs.txt | wc -l"
+```
+
+Both sides of `comm` must be sorted the same way (hence `LC_ALL=C`). MySQL's collation differs from shell sort, and a mismatch silently produces a wrong diff rather than an error.
+
+#### All covers show as grey boxes: a host missing from the `/img` allowlist
+
+Every image goes through `/img?u=...`, which fetches and caches server-side. The allowlist is `ALLOWED_HOSTS` in `app/routers/img.py`. One missing host makes every cover from that host return 404, and the frontend `onerror` swaps in the `nowprinting` placeholder.
+
+`file.netcdn.space` was missing. It is the `posterLarge` host returned by the `getFilterMovies` API, so **every API-imported cover was a grey box**. Since the list sorts by release date descending, new movies appear first — which is why it looked like "the first two pages are all placeholders".
+
+One curl separates the two failure modes:
+
+```bash
+curl -sI "http://localhost:8010/img?u=https://file.netcdn.space/storage/dmm/movies/xvsr00915/poster/pl.jpg" | head -1
+```
+
+`404` means an allowlist problem. `200` with a tiny body (19,378 / 2,732 / 3,424 bytes) means upstream served its placeholder — the image genuinely does not exist and no code change will help.
+
+DMM serves the same cover from three CDN shapes; any one is enough, and `_alternates()` falls back automatically:
+
+```text
+https://file.netcdn.space/storage/dmm/movies/<cid>/poster/pl.jpg
+https://pics.dmm.co.jp/digital/video/<cid>/<cid>pl.jpg
+https://jp.netcdn.space/digital/video/<cid>/<cid>pl.jpg
+```
+
+#### `--workers` parallelizes movies, not images
+
+This is the easiest thing to misread. `_mirror_one_samples()` downloads **sequentially within one movie** — it stops at the first 404, because `sample_dmm` frequently records 20 (the API cap) while only about 8 exist. The semaphore is acquired per `_save` call, so **the number of in-flight requests equals the number of movies being downloaded**, one request each.
+
+Consequence: `--workers 16` really means 16 concurrent requests, and the machine sits idle. Measured: 2,200 of 13,351 movies in 33 minutes, with container CPU at 7% and 179 MB of memory.
+
+Check CPU to decide whether to raise it:
+
+```bash
+docker stats avb_web --no-stream
+```
+
+Single digits means you can safely double. Going 16 → 32 moved throughput from 3.6 to 6.6 images/s, close to a 2x gain.
+
+Raising it requires a restart, and **a restart is lossless**: `_save` stats the existing file and skips it, so completed work is only re-walked with a cheap `listdir`, never re-downloaded.
+
 ### Current Crawler Status
 
 | Crawler | Status | Notes |
@@ -759,6 +991,8 @@ docker exec -i avbook-python-mysql-1 mysql -u root -pavbook123 avbook < laragon_
 ```
 
 #### Movie covers all show the nowprinting placeholder
+
+> Short answer only. The full write-up (three CDN shapes, byte-length placeholder detection, the related sample-image bugs) is in the "Image Localization" section above.
 
 Cover URLs exist (`avbook_movie.movie_pic_cover` is essentially never empty); pages proxy them through `/img?u=...`. `app/routers/img.py` keeps an **allowlist of image hosts** and returns 404 for anything else, which makes the `<img onerror>` swap to the placeholder.
 
