@@ -7,6 +7,7 @@ import hashlib
 import json
 import mimetypes
 import os
+import re
 from urllib.parse import quote, unquote, urlparse
 
 import httpx
@@ -20,14 +21,26 @@ APP_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CACHE_DIR = os.path.join(APP_DIR, "static", "imgcache")
 
 # 只允许代理这些图片域名，避免变成开放代理
+#
+# file.netcdn.space 是站点接口（getFilterMovies.posterLarge）返回的地址，
+# 形如 /storage/dmm/movies/<content_id>/poster/pl.jpg。漏了它的话，
+# 走接口爬进来的新片封面全部 404 → 前端 onerror 换成 nowprinting 占位图，
+# 表现为「最新那几页封面大都是灰图」。
 ALLOWED_HOSTS = (
     "pics.dmm.co.jp",
     "jp.netcdn.space",
+    "file.netcdn.space",
     "awsimgsrc.dmm.co.jp",
     "pics.dmm.com",
     "c.dmm.com",
     "www.javbus.com",
 )
+
+# file.netcdn.space 的路径 → DMM 老式封面路径的对照
+#   /storage/dmm/movies/xvsr00915/poster/pl.jpg
+#   https://pics.dmm.co.jp/digital/video/xvsr00915/xvsr00915pl.jpg
+NETCDN_FILE_PATH = re.compile(r"^/storage/dmm/movies/([^/]+)/poster/(pl|ps)\.jpg$")
+DMM_VIDEO_PATH = re.compile(r"^/digital/video/([^/]+)/\1(pl|ps)\.jpg$")
 
 PLACEHOLDER = os.path.join(APP_DIR, "static", "avbook", "nowprinting.gif")
 
@@ -155,6 +168,37 @@ def _get_client() -> httpx.AsyncClient:
     return _client
 
 
+def _alternates(url: str) -> list[str]:
+    """同一张封面在其它图床上的等价地址。
+
+    DMM 有三套图床，路径写法各不相同，但 content id 是同一个：
+
+        pics.dmm.co.jp     /digital/video/xvsr00915/xvsr00915pl.jpg
+        jp.netcdn.space    /digital/video/xvsr00915/xvsr00915pl.jpg
+        file.netcdn.space  /storage/dmm/movies/xvsr00915/poster/pl.jpg
+
+    任何一家被墙或抽风都能换另一家，不必让整页封面一起变灰。
+    """
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").lower()
+    path = parsed.path
+
+    m = NETCDN_FILE_PATH.match(path)
+    if host == "file.netcdn.space" and m:
+        cid, kind = m.group(1), m.group(2)
+        return [f"https://pics.dmm.co.jp/digital/video/{cid}/{cid}{kind}.jpg",
+                f"https://jp.netcdn.space/digital/video/{cid}/{cid}{kind}.jpg"]
+
+    m = DMM_VIDEO_PATH.match(path)
+    if m and host in ("pics.dmm.co.jp", "jp.netcdn.space"):
+        cid, kind = m.group(1), m.group(2)
+        other = "jp.netcdn.space" if host == "pics.dmm.co.jp" else "pics.dmm.co.jp"
+        return [f"https://{other}{path}",
+                f"https://file.netcdn.space/storage/dmm/movies/{cid}/poster/{kind}.jpg"]
+
+    return []
+
+
 async def _fetch(url: str, fallback_cover: bool = True,
                  prefer_javbus: bool = False,
                  reason: dict | None = None) -> tuple[bytes, str] | None:
@@ -181,6 +225,11 @@ async def _fetch(url: str, fallback_cover: bool = True,
             candidates = jav + candidates if prefer_javbus else candidates + jav
     elif parsed.hostname == "jp.netcdn.space":
         candidates.append(url.replace("jp.netcdn.space", "pics.dmm.co.jp", 1))
+
+    # 补上其它图床的等价地址（主要是 file.netcdn.space 那批）
+    for alt in _alternates(url):
+        if alt not in candidates:
+            candidates.append(alt)
 
     client = _get_client()
     got_answer = False        # 是否收到过任何"明确的否定答复"
