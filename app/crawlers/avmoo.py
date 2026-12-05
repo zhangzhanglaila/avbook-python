@@ -2,7 +2,7 @@ import asyncio
 import re
 import os
 from bs4 import BeautifulSoup
-from app.crawlers.base import BaseCrawler
+from app.crawlers.base import BaseCrawler, count_sample_images
 from app.crawlers.dedup import upsert_movie
 from app.models import (
     AvmooMovie, AvmooStar, AvmooDirector, AvmooStudio,
@@ -215,8 +215,8 @@ class AvmooCrawler(BaseCrawler):
                 star_names.append(sname)
 
         # 样例图片数量
-        sample_links = soup.select("a.sample-box")
-        sample_count = len(sample_links) if sample_links else 0
+        # 新站把样例图换成了 .sample-grid button，只认老选择器会全解析成 0 张
+        sample_count = count_sample_images(soup, html)
 
         # 类型和演员用括号格式存储
         genre_str = "".join([f"[{g}]" for g in genre_ids])

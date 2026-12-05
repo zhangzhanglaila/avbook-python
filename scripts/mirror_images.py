@@ -24,6 +24,8 @@ from datetime import datetime, timedelta, timezone
 # 容器里默认是 UTC，日志时间按北京时间记更好对照
 CST = timezone(timedelta(hours=8))
 
+from sqlalchemy import func, text
+
 from app.database import SessionLocal
 from app.models import AvmooMovie, AvmooStar
 from app.routers.img import _fetch, build_url
@@ -52,15 +54,25 @@ def load_actress_index() -> dict:
 PAGE = 200
 
 
-def sample_urls(movie: AvmooMovie) -> list[str]:
-    """按老规则拼出 DMM 样例图相对路径。"""
+def sample_urls(movie: AvmooMovie, probe_max: int = 0) -> list[str]:
+    """按老规则拼出 DMM 样例图相对路径。
+
+    sample_dmm == '0' 表示「不知道有几张」。这多半不是源站没有图，而是新版
+    详情页把样例图区改成了 <button class="sample-button">，而爬虫还在找老的
+    <a class="sample-box">，于是全记成 0。传 probe_max 就按上限去试，
+    实际有几个由 404 决定（probe_max=0 时仍按老行为直接跳过）。
+    """
     cover = (movie.movie_pic_cover or "").replace("digital/", "").replace("pl.jpg", "")
     if not cover or cover.startswith("pics/"):
         return []
     raw = str(movie.sample_dmm or "").strip()
-    if not raw.isdigit() or raw == "0":
+    if not raw.isdigit():
         return []
     n = int(raw)
+    if n == 0:
+        if not probe_max:
+            return []
+        n = probe_max
     # 已知最大 42 张（KA/KR 系列），60 是很宽松的脏数据保护
     if n > 60:
         return []
@@ -252,15 +264,25 @@ class Mirror:
         print(f"[演员] 完成 {self.stats}", flush=True)
 
     # ---------- 样例图 ----------
-    async def mirror_samples(self, limit: int = 0):
+    async def mirror_samples(self, limit: int = 0, probe_zero: bool = False):
         self._reset_stats()
         base = self.db.query(AvmooMovie).filter(
             AvmooMovie.sample_dmm.isnot(None),
-            AvmooMovie.sample_dmm != "0",
             AvmooMovie.sample_dmm != "",
+            AvmooMovie.movie_pic_cover.isnot(None),
         )
+        if probe_zero:
+            # 只挑张数未知的：这些不是没图，是爬虫没解析到张数，需要探测。
+            # 另外只处理新编码（7 位 base36）——旧编码的片在新站已经 404，
+            # DMM 上的 jp-N 全尺寸图也基本下架了，探测它们纯属浪费请求。
+            base = base.filter(AvmooMovie.sample_dmm == "0")
+            base = base.filter(func.length(AvmooMovie.code_36) != 16)
+        else:
+            base = base.filter(AvmooMovie.sample_dmm != "0")
         total = base.count()
-        print(f"[样例] 待处理 {total} 部影片（按发布日期倒序，新片有图概率高）", flush=True)
+        probe_max = 20 if probe_zero else 0
+        print(f"[样例] 待处理 {total} 部影片（按发布日期倒序，新片有图概率高）"
+              f"{'，张数未知的按 20 张探测' if probe_zero else ''}", flush=True)
 
         done = 0
         offset = 0
@@ -275,14 +297,16 @@ class Mirror:
             offset += len(rows)
             jobs = []
             for m in rows:
-                urls = sample_urls(m)
+                urls = sample_urls(m, probe_max=probe_max)
                 if not urls:
                     continue
                 out_dir = os.path.join(SAMPLE_DIR, m.censored_id)
                 # 整部判断：目录里张数已经够了就直接跳过。
                 # 逐张 stat 在 Windows 挂载卷上极慢（17 次 IO/部），listdir 只要 1 次。
+                # 探测模式不知道真实张数，只要目录里已经有图就当补过了。
                 try:
-                    if len(os.listdir(out_dir)) >= len(urls):
+                    have = len(os.listdir(out_dir))
+                    if have and (have >= len(urls) or probe_zero):
                         self.stats["skip"] += len(urls)
                         continue
                 except OSError:
@@ -306,6 +330,35 @@ class Mirror:
         self._progress("样例", done, total, "影片")
         print(f"[样例] 完成 {self.stats}", flush=True)
 
+        if probe_zero:
+            self._sync_sample_counts()
+
+    def _sync_sample_counts(self):
+        """把探测结果写回 sample_dmm，顺便清掉一张都没下到的空目录。
+
+        不写回去的话，下次再跑还会把这批当「张数未知」重新探测 20 次。
+        """
+        updated = removed = 0
+        for cid in os.listdir(SAMPLE_DIR):
+            path = os.path.join(SAMPLE_DIR, cid)
+            if not os.path.isdir(path):
+                continue
+            n = len(os.listdir(path))
+            if n == 0:
+                try:
+                    os.rmdir(path)
+                    removed += 1
+                except OSError:
+                    pass
+                continue
+            res = self.db.execute(
+                text("UPDATE avbook_avmoo_movie SET sample_dmm = :n "
+                     "WHERE censored_id = :c AND sample_dmm = '0'"),
+                {"n": str(n), "c": cid})
+            updated += res.rowcount or 0
+        self.db.commit()
+        print(f"[样例] 回写张数 {updated} 部，清理空目录 {removed} 个", flush=True)
+
 
     def close(self):
         self.db.close()
@@ -317,6 +370,8 @@ def main():
     parser.add_argument("--workers", type=int, default=16)
     parser.add_argument("--limit", type=int, default=0, help="本次最多处理多少个对象（调试用）")
     parser.add_argument("--overwrite", action="store_true", help="已存在的文件也重新下载")
+    parser.add_argument("--probe-zero", action="store_true",
+                        help="处理 sample_dmm='0' 的影片：张数未知，按 20 张逐个探测，跑完回写真实张数")
     args = parser.parse_args()
 
     for d in (COVER_DIR, SAMPLE_DIR, ACTRESS_DIR):
@@ -330,7 +385,7 @@ def main():
         if args.what in ("actresses", "all"):
             await mirror.mirror_actresses(args.limit)
         if args.what in ("samples", "all"):
-            await mirror.mirror_samples(args.limit)
+            await mirror.mirror_samples(args.limit, probe_zero=args.probe_zero)
 
     try:
         asyncio.run(run())

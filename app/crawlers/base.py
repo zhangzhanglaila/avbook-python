@@ -1,9 +1,30 @@
+import re
+
 import httpx
 import asyncio
 import os
 from bs4 import BeautifulSoup
 from sqlalchemy.orm import Session
 from app.database import SessionLocal
+
+
+def count_sample_images(soup, html: str) -> int:
+    """数详情页上有几张样例图。
+
+    站点改过版：
+        老版  <a class="sample-box"><img src=".../xxxjp-1.jpg">
+        新版  <button class="sample-button"><img src=".../xxx-1.jpg">
+    只认老选择器会让 2026 年之后的影片全部解析成 0 张 —— 表现为样例区空白、
+    镜像脚本也跳过它们。这里按 新 -> 老 -> 正则兜底 的顺序找。
+    """
+    links = soup.select(".sample-grid button, .sample-grid a")
+    if not links:
+        links = soup.select("a.sample-box")
+    if links:
+        return len(links)
+    # 兜底：直接数缩略图地址，新站是 xxx-1.jpg，老站是 xxxjp-1.jpg
+    found = set(re.findall(r"/digital/video/[^\"'\s]+?/[\w-]+?(?:jp)?-\d+\.jpg", html))
+    return len(found)
 
 
 class BaseCrawler:
