@@ -78,10 +78,28 @@ class StarMoviesCrawler(BaseCrawler):
                     raise
 
     async def fetch(self, url: str) -> str:
-        """优先 Playwright，失败时回退 httpx + FlareSolverr"""
+        """优先 FlareSolverr（站点有 CF 挑战，Playwright 常拿到壳页），再回退 Playwright/httpx"""
+        import httpx as _httpx
+
+        try:
+            async with _httpx.AsyncClient(timeout=120.0) as client:
+                resp = await client.post(
+                    f"{self.flaresolverr_url}/v1",
+                    json={"cmd": "request.get", "url": url, "maxTimeout": 60000},
+                )
+                data = resp.json()
+                if data.get("status") == "ok":
+                    html = data.get("solution", {}).get("response", "")
+                    # 壳页通常只有几千字节且不含影片链接，用它判断是否真的拿到了内容
+                    if html and len(html) > 3000 and ("/movies/" in html or "演员" in html):
+                        return html
+                    self.log.append(f"[fetch] FlareSolverr 返回壳页({len(html)}B)，改用 Playwright")
+        except Exception as e:
+            self.log.append(f"[fetch] FlareSolverr 失败: {e}")
+
         try:
             html = await self.fetch_with_playwright(url)
-            if html and len(html) > 3000:
+            if html and len(html) > 3000 and ("/movies/" in html or "演员" in html):
                 return html
         except Exception as e:
             self.log.append(f"[fetch] Playwright 失败: {e}")
@@ -89,20 +107,7 @@ class StarMoviesCrawler(BaseCrawler):
         try:
             return await super().fetch(url)
         except Exception as e:
-            if "403" in str(e):
-                self.log.append(f"[fetch] httpx 403, 回退 FlareSolverr: {url}")
-                import httpx as _httpx
-                try:
-                    async with _httpx.AsyncClient(timeout=60.0) as client:
-                        resp = await client.post(
-                            f"{self.flaresolverr_url}/v1",
-                            json={"cmd": "request.get", "url": url, "maxTimeout": 50000},
-                        )
-                        data = resp.json()
-                        if data.get("status") == "ok":
-                            return data.get("solution", {}).get("response", "")
-                except Exception:
-                    pass
+            self.log.append(f"[fetch] httpx 失败: {e}")
             raise
 
     async def search_actress(self, name: str) -> list[str]:
@@ -229,7 +234,17 @@ class StarMoviesCrawler(BaseCrawler):
 
     async def crawl_actress_all_pages(self, actress_id: str) -> tuple[dict | None, list[str]]:
         """访问演员所有分页，返回 (演员详情, 全部影片ID列表)。"""
+        # 站点对 actor 页的 ?page=N 不生效（实测与首页完全一致），
+        # 这里保留翻页探测是为了兼容站点以后恢复分页；拿不到内容时会立即收敛。
         star_data, first_page_movie_ids = await self.crawl_actress_page(actress_id)
+        # CF 挑战偶尔失败会返回空，重试两次再判定为真的没有数据
+        for attempt in range(1, 3):
+            if first_page_movie_ids:
+                break
+            self.log.append(f"[演员页] {actress_id} 第 1 页为空，第 {attempt} 次重试…")
+            await asyncio.sleep(5 * attempt)
+            star_data, first_page_movie_ids = await self.crawl_actress_page(actress_id)
+
         all_movie_ids = set(first_page_movie_ids)
         page = 2
         no_new_streak = 0
@@ -246,6 +261,10 @@ class StarMoviesCrawler(BaseCrawler):
 
             page_movie_ids = set(self._extract_movie_ids(html))
             new_ids = page_movie_ids - all_movie_ids
+            # 第 2 页与第 1 页返回完全相同的影片集 → 站点不认 ?page=，别再空抓
+            if page == 2 and page_movie_ids and page_movie_ids == set(first_page_movie_ids):
+                self.log.append(f"[演员页] {actress_id} 第 2 页与首页相同，判定站点不分页")
+                break
             if not new_ids:
                 no_new_streak += 1
             else:

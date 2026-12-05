@@ -19,9 +19,63 @@ class JavbusCrawler(BaseCrawler):
         self.log.append(message)
         print(message, flush=True)
 
+    async def open_browser(self):
+        """复用同一个浏览器实例，避免每部影片都开关一次（批量导入时快很多）"""
+        if getattr(self, "_browser", None) is not None:
+            return
+        from playwright.async_api import async_playwright
+        self._playwright = await async_playwright().start()
+        launch_kwargs = {"headless": True}
+        if self.proxy:
+            launch_kwargs["proxy"] = {"server": self.proxy}
+        self._browser = await self._playwright.chromium.launch(**launch_kwargs)
+        self._context = await self._browser.new_context(
+            user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+            locale="zh-CN",
+            ignore_https_errors=True,
+        )
+        await self._context.add_cookies([{
+            "name": "existmag",
+            "value": "all",
+            "domain": self.host,
+            "path": "/",
+        }])
+
+    async def close_browser(self):
+        browser = getattr(self, "_browser", None)
+        if browser is not None:
+            try:
+                await browser.close()
+            except Exception:
+                pass
+            self._browser = None
+        playwright = getattr(self, "_playwright", None)
+        if playwright is not None:
+            try:
+                await playwright.stop()
+            except Exception:
+                pass
+            self._playwright = None
+
     async def fetch_with_playwright(self, url: str) -> str:
         """使用 Playwright 绕过 Cloudflare 验证"""
         from playwright.async_api import async_playwright, TimeoutError as PlaywrightTimeoutError
+
+        # 已有常驻浏览器时直接复用
+        if getattr(self, "_browser", None) is not None:
+            page = await self._context.new_page()
+            try:
+                await page.goto(url, wait_until="domcontentloaded", timeout=30000)
+                try:
+                    # 页面广告多，networkidle 很容易等满；磁力表格 1 秒内就能刷出来
+                    await page.wait_for_load_state("networkidle", timeout=1200)
+                except PlaywrightTimeoutError:
+                    pass
+                await page.wait_for_timeout(200)
+                return await page.content()
+            finally:
+                await page.close()
+
         async with async_playwright() as p:
             launch_kwargs = {"headless": True}
             if self.proxy:
@@ -103,13 +157,16 @@ class JavbusCrawler(BaseCrawler):
                 resp = await client.get(url, follow_redirects=True)
                 html = resp.text
 
-                if "driver-verify" in html:
-                    self.log.append(f"[JavBus] 第 {page} 页需要验证，尝试绕过...")
-                    return []
-
-                if resp.status_code != 200:
-                    self.log.append(f"[ERROR] list page {page}: HTTP {resp.status_code}")
-                    return []
+                if "driver-verify" in html or resp.status_code != 200:
+                    self.log.append(f"[JavBus] 第 {page} 页需要验证/状态异常，用 Playwright 重试")
+                    try:
+                        html = await self.fetch_with_playwright(url)
+                    except Exception as e:
+                        self.log.append(f"[ERROR] list page {page} playwright: {e}")
+                        return []
+                    if "driver-verify" in html:
+                        self.log.append(f"[JavBus] 第 {page} 页仍被拦截")
+                        return []
         except Exception as e:
             self.log.append(f"[ERROR] list page {page}: {e}")
             return []
@@ -215,13 +272,13 @@ class JavbusCrawler(BaseCrawler):
                 if a_tag:
                     series = a_tag.text.strip()
 
-        # 类别
+        # 类别（新版页面用 span.genre 包裹，旧版有 #genre-box）
         genre_box = soup.select_one("#genre-box")
-        if genre_box:
-            for a_tag in genre_box.select("a[href*='/genre/']"):
-                gname = a_tag.text.strip()
-                if gname:
-                    genre_list.append(gname)
+        scope = genre_box or soup
+        for a_tag in scope.select("span.genre a[href*='/genre/'], #genre-box a[href*='/genre/']"):
+            gname = a_tag.text.strip()
+            if gname and gname not in genre_list:
+                genre_list.append(gname)
 
         # 演员（同时保存 star ID 和图片到 JavbusStar）
         star_data_list = []

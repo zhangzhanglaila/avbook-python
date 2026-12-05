@@ -21,15 +21,30 @@ class AvmooCrawler(BaseCrawler):
         """使用 Playwright 获取页面内容（SPA 页面）"""
         from playwright.async_api import async_playwright
         async with async_playwright() as p:
-            browser = await p.chromium.launch(headless=True)
+            launch_kwargs = {"headless": True}
+            if self.proxy:
+                launch_kwargs["proxy"] = {"server": self.proxy}
+            browser = await p.chromium.launch(**launch_kwargs)
             try:
                 context = await browser.new_context(
                     user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
                     locale="zh-CN",
+                    ignore_https_errors=True,
                 )
                 page = await context.new_page()
-                await page.goto(url, wait_until="networkidle", timeout=60000)
+                resp = await page.goto(url, wait_until="domcontentloaded", timeout=60000)
+                if resp is not None and resp.status == 429:
+                    self.log.append(f"[AVMOO] 429 限流: {url}")
+                # 站点有 JS 校验（Loading... 页面 redirect 带 js token），等跳转完成后取内容
+                try:
+                    await page.wait_for_load_state("networkidle", timeout=15000)
+                except Exception:
+                    pass
+                await page.wait_for_timeout(3000)
                 html = await page.content()
+                if "window.location.replace" in html:
+                    await page.wait_for_timeout(6000)
+                    html = await page.content()
                 return html
             finally:
                 await browser.close()
