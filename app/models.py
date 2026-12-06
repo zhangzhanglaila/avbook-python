@@ -175,6 +175,8 @@ class FavoriteCategory(Base):
     id = Column(Integer, primary_key=True, autoincrement=True)
     name = Column(String(50), nullable=False)
     sort_order = Column(Integer, default=0)
+    # movie=影片分类（配 avbook_favorite_movie），actress=演员分类（配 avbook_favorite_actress）
+    kind = Column(String(10), nullable=False, default="movie")
 
 
 class FavoriteMovie(Base):
@@ -182,6 +184,14 @@ class FavoriteMovie(Base):
 
     category_id = Column(Integer, primary_key=True)
     code_36 = Column(String(20), primary_key=True)
+
+
+class FavoriteActress(Base):
+    """收藏夹里的演员，star_id 对应 avbook_star.code_36。"""
+    __tablename__ = "avbook_favorite_actress"
+
+    category_id = Column(Integer, primary_key=True)
+    star_id = Column(String(20), primary_key=True)
 
 
 class Crawler404(Base):

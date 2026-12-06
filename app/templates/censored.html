@@ -24,7 +24,20 @@
                  onerror="this.src='/static/avbook/nowprinting.gif'">
         </div>
         <div class="col-md-9 col-xs-7">
-            <h2 style="margin-top: 0;">{{ star.star_name }}</h2>
+            <h2 style="margin-top: 0;">
+                {{ star.star_name }}
+                {% if actress_cat %}
+                <button type="button" id="fav-actress-btn"
+                        class="btn btn-sm {% if star_favorited %}btn-warning{% else %}btn-default{% endif %}"
+                        data-star="{{ star.code_36 }}"
+                        data-cat="{{ actress_cat.id }}"
+                        data-on="{{ 1 if star_favorited else 0 }}"
+                        data-name="{{ star.star_name }}"
+                        style="vertical-align: middle; margin-left: 10px; font-size: 13px;">
+                    {% if star_favorited %}★ 已收藏{% else %}☆ 加入收藏夹{% endif %}
+                </button>
+                {% endif %}
+            </h2>
             <table class="table table-condensed" style="margin-bottom: 0;">
                 {% if star.star_birthday %}<tr><td style="width:80px;"><strong>生日</strong></td><td>{{ star.star_birthday }}</td></tr>{% endif %}
                 {% if star.star_age %}<tr><td><strong>年龄</strong></td><td>{{ star.star_age }}</td></tr>{% endif %}
@@ -200,4 +213,37 @@
         <button class="btn btn-sm btn-default" onclick="var p=document.getElementById('page-jump').value;if(p>=1&&p<={{ total_pages }}){window.location.href='/censored?page='+p+'{% if search %}&search={{ search }}{% endif %}{% if gc %}&gc={{ gc }}{% endif %}{% if star %}&st={{ star.code_36 }}{% endif %}{% if solo %}&solo={{ solo }}{% endif %}';}">GO</button></span>
     </div>
 </div>
+
+<script>
+// 演员详情页的收藏按钮：加/取消都走表单 POST，成功后原地切换样式，不刷新页面。
+$(function () {
+    var $btn = $('#fav-actress-btn');
+    if (!$btn.length) return;
+
+    $btn.on('click', function () {
+        var favorited = $btn.data('on') === 1;
+        var url = favorited ? '/api/favorite/actress/remove' : '/api/favorite/actress/add';
+        var fd = new FormData();
+        fd.append('category_id', $btn.data('cat'));
+        fd.append('star_id', $btn.data('star'));
+
+        $btn.prop('disabled', true);
+        fetch(url, {method: 'POST', body: fd})
+            .then(function (r) { return r.json(); })
+            .then(function (res) {
+                if (res.code !== 1) {
+                    alert(res.msg || '操作失败');
+                    return;
+                }
+                var now = !favorited;
+                $btn.data('on', now ? 1 : 0)
+                    .toggleClass('btn-warning', now)
+                    .toggleClass('btn-default', !now)
+                    .text(now ? '★ 已收藏' : '☆ 加入收藏夹');
+            })
+            .catch(function () { alert('网络错误，请重试'); })
+            .finally(function () { $btn.prop('disabled', false); });
+    });
+});
+</script>
 {% endblock %}

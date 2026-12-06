@@ -2,7 +2,8 @@ import asyncio
 from fastapi import APIRouter, Depends, Query, Form
 from sqlalchemy.orm import Session
 from app.database import get_db
-from app.models import Movie, LegacyJavbusMovie, JavbusMagnet, FavoriteCategory, FavoriteMovie
+from app.models import (Movie, LegacyJavbusMovie, JavbusMagnet, FavoriteCategory,
+                        FavoriteMovie, FavoriteActress, Star)
 
 router = APIRouter(prefix="/api")
 
@@ -177,3 +178,57 @@ async def remove_from_category(category_id: int = Form(...), code_36: str = Form
     ).delete()
     db.commit()
     return {"code": 1, "msg": "已移出收藏夹"}
+
+
+# ---------- 演员收藏 ----------
+# 影片收藏走 code_36，演员收藏走 avbook_star.code_36（新站 7 位 id），
+# 两张表分开存，避免同一个 code_36 在两个维度上撞车。
+
+def _actress_category(db: Session, category_id: int) -> FavoriteCategory | None:
+    """只认演员分类，防止把演员塞进影片分类里。"""
+    return db.query(FavoriteCategory).filter(
+        FavoriteCategory.id == category_id,
+        FavoriteCategory.kind == "actress",
+    ).first()
+
+
+@router.get("/favorite/actress/status")
+async def actress_favorite_status(star_id: str = Query(...), db: Session = Depends(get_db)):
+    rows = db.query(FavoriteActress).filter(FavoriteActress.star_id == star_id).all()
+    cats = []
+    for row in rows:
+        cat = db.query(FavoriteCategory).filter(FavoriteCategory.id == row.category_id).first()
+        if cat:
+            cats.append({"id": cat.id, "name": cat.name})
+    return {"star_id": star_id, "categories": cats}
+
+
+@router.post("/favorite/actress/add")
+async def add_actress_to_category(category_id: int = Form(...), star_id: str = Form(...),
+                                  db: Session = Depends(get_db)):
+    if not _actress_category(db, category_id):
+        return {"code": -1, "msg": "该分类不是演员收藏夹"}
+    if not db.query(Star).filter(Star.code_36 == star_id).first():
+        return {"code": -2, "msg": "演员不存在"}
+
+    exists = db.query(FavoriteActress).filter(
+        FavoriteActress.category_id == category_id,
+        FavoriteActress.star_id == star_id,
+    ).first()
+    if exists:
+        return {"code": 1, "msg": "已在该分类中", "favorited": True}
+
+    db.add(FavoriteActress(category_id=category_id, star_id=star_id))
+    db.commit()
+    return {"code": 1, "msg": "已加入收藏夹", "favorited": True}
+
+
+@router.post("/favorite/actress/remove")
+async def remove_actress_from_category(category_id: int = Form(...), star_id: str = Form(...),
+                                       db: Session = Depends(get_db)):
+    db.query(FavoriteActress).filter(
+        FavoriteActress.category_id == category_id,
+        FavoriteActress.star_id == star_id,
+    ).delete()
+    db.commit()
+    return {"code": 1, "msg": "已移出收藏夹", "favorited": False}

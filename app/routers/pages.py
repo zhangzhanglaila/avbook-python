@@ -4,7 +4,9 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 from sqlalchemy import func
 from app.database import get_db
-from app.models import Movie, Star, Genre, Director, Studio, Label, Series, LegacyJavbusMovie, JavbusMagnet, JavlibMovie, FavoriteCategory, FavoriteMovie
+from app.models import (Movie, Star, Genre, Director, Studio, Label, Series,
+                        LegacyJavbusMovie, JavbusMagnet, JavlibMovie,
+                        FavoriteCategory, FavoriteMovie, FavoriteActress)
 
 router = APIRouter()
 templates = Jinja2Templates(directory="app/templates")
@@ -138,6 +140,18 @@ async def movie_list(
     # 获取所有收藏夹分类
     fav_categories = db.query(FavoriteCategory).order_by(FavoriteCategory.sort_order, FavoriteCategory.id).all()
 
+    # 演员详情页头部的「加入收藏夹」按钮：取第一个演员分类（kind='actress'）
+    actress_cat = (db.query(FavoriteCategory)
+                   .filter(FavoriteCategory.kind == "actress")
+                   .order_by(FavoriteCategory.sort_order, FavoriteCategory.id)
+                   .first())
+    star_favorited = False
+    if star_info and actress_cat:
+        star_favorited = db.query(FavoriteActress).filter(
+            FavoriteActress.category_id == actress_cat.id,
+            FavoriteActress.star_id == star_info.code_36,
+        ).first() is not None
+
     return templates.TemplateResponse("censored.html", {
         "request": request,
         "movies": movies,
@@ -156,6 +170,8 @@ async def movie_list(
         "fav_categories": fav_categories,
         "fav_cat": fav_cat,
         "fav_cat_info": fav_cat_info,
+        "actress_cat": actress_cat,
+        "star_favorited": star_favorited,
     })
 
 
@@ -386,10 +402,19 @@ async def favorites_page(
     categories = db.query(FavoriteCategory).order_by(FavoriteCategory.sort_order, FavoriteCategory.id).all()
 
     movies = []
+    actresses = []
     current_cat = None
     if cat_id:
         current_cat = db.query(FavoriteCategory).filter(FavoriteCategory.id == cat_id).first()
-        if current_cat:
+        if current_cat and current_cat.kind == "actress":
+            star_ids = [fa.star_id for fa in db.query(FavoriteActress)
+                        .filter(FavoriteActress.category_id == cat_id).all()]
+            if star_ids:
+                actresses = (db.query(Star)
+                             .filter(Star.code_36.in_(star_ids))
+                             .order_by(Star.movie_count.desc())
+                             .all())
+        elif current_cat:
             fm_list = db.query(FavoriteMovie).filter(FavoriteMovie.category_id == cat_id).all()
             codes = [fm.code_36 for fm in fm_list]
             if codes:
@@ -405,16 +430,22 @@ async def favorites_page(
         else:
             movies = db.query(Movie).filter(Movie.favorite >= 6).order_by(Movie.favorite.desc()).all()
 
-    # 每个分类的影片数
+    # 每个分类的数量：影片分类数影片，演员分类数演员
     cat_counts = {}
     for cat in categories:
-        cat_counts[cat.id] = db.query(FavoriteMovie).filter(FavoriteMovie.category_id == cat.id).count()
+        if cat.kind == "actress":
+            cat_counts[cat.id] = db.query(FavoriteActress).filter(
+                FavoriteActress.category_id == cat.id).count()
+        else:
+            cat_counts[cat.id] = db.query(FavoriteMovie).filter(
+                FavoriteMovie.category_id == cat.id).count()
 
     return templates.TemplateResponse("favorites.html", {
         "request": request,
         "categories": categories,
         "cat_counts": cat_counts,
         "movies": movies,
+        "actresses": actresses,
         "current_cat": current_cat,
         "cat_id": cat_id,
     })
