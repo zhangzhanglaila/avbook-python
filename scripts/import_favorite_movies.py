@@ -35,14 +35,22 @@ from scripts.import_favorite_actresses import CODE_RE  # noqa: E402
 DEFAULT_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                             "logs", "actress_raw.txt")
 
+# 文档里手写的番号有笔误，按库内实际番号纠正（不要改用户的原始记录）。
+# MGNS-017 在 AVMOO 和 JavBus 上都不存在，真实番号是 MNGS-017——字母顺序
+# 写反了，那部片库里本来就有。
+CODE_FIX = {
+    "MGNS-017": "MNGS-017",
+}
+
 
 def codes_in_file(path: str) -> list[str]:
-    """按出现顺序返回去重后的番号（大写）。"""
+    """按出现顺序返回去重后的番号（大写，已应用 CODE_FIX）。"""
     seen: dict[str, None] = {}
     with open(path, encoding="utf-8") as fh:
         for line in fh:
             for m in CODE_RE.finditer(line):
-                seen.setdefault(m.group(1).upper(), None)
+                code = m.group(1).upper()
+                seen.setdefault(CODE_FIX.get(code, code), None)
     return list(seen)
 
 
