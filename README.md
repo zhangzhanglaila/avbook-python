@@ -59,6 +59,13 @@ Release 包通常包含 `mysql_data/`，无需手动导入 SQL。启动后访问
 http://localhost:8000
 ```
 
+两个端口说明：
+
+- Web 固定映射宿主 **8000**。8000 被别的项目占了会起不来（或需要改映射）——本机就
+  是因为冲突把映射改成了 `8010:8000`，这时访问 `http://localhost:8010`
+- compose 里 `HTTP_PROXY=http://host.docker.internal:7897` 指向**本机代理**。没开
+  代理也能启动和浏览（数据库走 `NO_PROXY` 不受影响），但爬虫和图片回源会失败
+
 #### 方式二：Git Clone
 
 适合开发者或需要修改代码的用户。
@@ -75,6 +82,13 @@ docker compose up -d
 ```text
 http://localhost:8000
 ```
+
+两个端口说明：
+
+- Web 固定映射宿主 **8000**。8000 被别的项目占了会起不来（或需要改映射）——本机就
+  是因为冲突把映射改成了 `8010:8000`，这时访问 `http://localhost:8010`
+- compose 里 `HTTP_PROXY=http://host.docker.internal:7897` 指向**本机代理**。没开
+  代理也能启动和浏览（数据库走 `NO_PROXY` 不受影响），但爬虫和图片回源会失败
 
 #### 方式三：本地 Python + MySQL
 
@@ -718,6 +732,15 @@ Release packages usually include `mysql_data/`, so no SQL import is required. Op
 http://localhost:8000
 ```
 
+Two port notes:
+
+- The web app is mapped to host port **8000**. If 8000 is taken by another project the
+  container fails to start (or needs a remapping) — the dev machine changed the mapping
+  to `8010:8000` for exactly this reason, so the site is at `http://localhost:8010`
+- compose sets `HTTP_PROXY=http://host.docker.internal:7897`, i.e. the **local proxy**.
+  Without a proxy the site still starts and browses fine (the database goes through
+  `NO_PROXY`), but crawlers and image fetching will fail
+
 #### Option 2: Git Clone
 
 Recommended for developers.
@@ -734,6 +757,15 @@ The first startup imports `sql/avbook.sql` automatically and usually takes 1-2 m
 ```text
 http://localhost:8000
 ```
+
+Two port notes:
+
+- The web app is mapped to host port **8000**. If 8000 is taken by another project the
+  container fails to start (or needs a remapping) — the dev machine changed the mapping
+  to `8010:8000` for exactly this reason, so the site is at `http://localhost:8010`
+- compose sets `HTTP_PROXY=http://host.docker.internal:7897`, i.e. the **local proxy**.
+  Without a proxy the site still starts and browses fine (the database goes through
+  `NO_PROXY`), but crawlers and image fetching will fail
 
 #### Option 3: Local Python + MySQL
 
