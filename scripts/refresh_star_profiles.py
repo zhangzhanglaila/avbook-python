@@ -12,7 +12,9 @@
     python -m scripts.refresh_star_profiles --dry-run --limit 20
 
     # 正式补（只跑缺字段的人，已有数据的不覆盖）
-    python -m scripts.refresh_star_profiles --workers 8
+    # 并发别超过 2：实测 4 以上站点会静默丢包，每个请求都等满 120 秒超时，
+    # 进程 CPU 8 分钟只用 0.3 秒，看起来像卡死。2 并发跑 3,377 位约 52 分钟。
+    python -m scripts.refresh_star_profiles --workers 2
 """
 
 import argparse
@@ -238,7 +240,7 @@ async def run(workers: int, limit: int, dry_run: bool) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--probe", metavar="STAR_ID", help="打印接口原始字段，不写库")
-    parser.add_argument("--workers", type=int, default=8)
+    parser.add_argument("--workers", type=int, default=2)
     parser.add_argument("--limit", type=int, default=0)
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()

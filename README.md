@@ -323,22 +323,38 @@ docker exec avb_web python -m scripts.refresh_star_profiles --probe kmoeyek
 # 看会补哪些人、补成什么，不写库
 docker exec avb_web python -m scripts.refresh_star_profiles --dry-run --limit 20
 
-# 正式补
-docker exec avb_web python -m scripts.refresh_star_profiles --workers 5
+# 正式补（3,377 位约 52 分钟；并发别超过 2，4 以上会被站点静默丢包、一直等超时）
+docker exec avb_web python -m scripts.refresh_star_profiles --workers 2
 ```
 
-#### 上游资料本身就稀疏，别指望补齐
+#### 上游资料本身就稀疏，但别被前 1,400 位骗了
 
-这是最容易误判的一次：脚本跑了 7 分钟、几百次请求，一位都没补上，看起来像卡死或写库失败。实际是**上游真的没有数据**。
+这是最容易误判的一次。脚本跑起来后**前 1,400 位一位都没补上**，看起来像卡死或写库失败，实际两边都不是。
 
-随机抽 40 位待补演员实测：**只有 4 位（10%）能补到东西，一半以上返回的 26 个字段全是空**。具体到 3,767 位新站演员，`birthday` 上游只有约 24% 的人有，而库里已经填了 889 位——**基本就是上游天花板，再怎么跑也涨不上去**。
+先随机抽 40 位实测，只有 4 位（10%）能补，一半以上返回的 26 个字段全空。于是换成按顺序全量跑，结果前半段依旧是 0，直到第 1,400 位才开始有收益。**全量 3,377 位的最终结果：**
 
-美園和花（`kmoeyek`）是最典型的例子：接口 26 个字段里 `birthday` / `hometown_ja` / `hobby_ja` 全是空字符串，`size` 只有 `B/C/W/H` 没有 `T`。也就是说她详情页缺的生日、身高、出生地、爱好，**不是没爬到，是上游就没有**。
+| 字段 | 补前 | 补后 | 增量 |
+|---|---|---|---|
+| 生日 `star_birthday` | 960 | 1,053 | +93 |
+| 年龄 `star_age` | 786 | 1,053 | +267 |
+| 身高 `star_height` | 1,414 | 1,540 | +126 |
+| 罩杯 `star_cupsize` | 1,421 | 1,544 | +123 |
+| 胸围 `star_bust` | 1,308 | 1,720 | +412 |
+| 腰围 `star_waist` | 1,305 | 1,714 | +409 |
+| 臀围 `star_hip` | 1,302 | 1,709 | +407 |
+| 出生地 `hometown` | 620 | 833 | +213 |
+| 爱好 `hobby` | 807 | 1,067 | +260 |
+
+共补到 433 位演员，整体命中率约 13%。剩下的 2,937 位是上游真的没有数据——把失败的 7 位单独重试一遍，返回的也全是「无新数据」。
+
+为什么前面一位都补不到：`todo` 是按 `code_36` 排序的，**排序靠前的正是早年逐页抓过详情的人**，三围、生日都是现成的，接口返回的值和库里一模一样，自然没有可补的。收益全在后半段。
 
 由此有两条工程结论：
 
-1. **进度要按「已查」算，不能按「已补」算。** 命中率 10% 意味着几十次请求补不到一位，只打「已补 N 位」会让人以为进程挂了。脚本里 `done` 计数器每 100 位报一次「已查 X/Y」。
-2. **命中率低的批量任务，先随机抽样估命中率再决定跑不跑。** 按 `code_36` 顺序取前 N 位会严重偏乐观/偏悲观——库里排序靠前的恰是早年逐页抓过详情的人，三围都是现成的，命中率接近 0；随机抽样才准。
+1. **进度要按「已查」算，不能按「已补」算。** 命中率 13% 且前 40% 是 0，只打「已补 N 位」会让人以为进程挂了。脚本里 `done` 计数器每 100 位报一次「已查 X/Y」。
+2. **中途放弃会得出完全相反的结论。** 我一度在「已查 700、补 0」时判定这批数据没价值准备停掉，实际是抽样口径（随机 10%）和排序口径（前段 0%）不一致造成的错觉。低命中率的批量任务，判断依据应该是**分层抽样**（前段 / 中段 / 尾段各抽 20 位），而不是只看累计数。
+
+顺带一个事实：`birthday` 在新站 3,767 位演员里只有 1,053 位填得上（约 26%），**这就是上游能给的全部**。美園和花（`kmoeyek`）接口 26 个字段里 `birthday` / `hometown_ja` / `hobby_ja` 全是空字符串，`size` 只有 `B/C/W/H` 没有 `T`——她详情页缺的生日、身高、出生地、爱好，不是没爬到，是上游就没有。
 
 #### 试过但走不通的两条路
 
@@ -884,14 +900,34 @@ Backfill script: `scripts/refresh_star_profiles.py` (fills only empty columns, n
 ```bash
 docker exec avb_web python -m scripts.refresh_star_profiles --probe kmoeyek      # dump raw fields
 docker exec avb_web python -m scripts.refresh_star_profiles --dry-run --limit 20 # preview
-docker exec avb_web python -m scripts.refresh_star_profiles --workers 5          # apply
+docker exec avb_web python -m scripts.refresh_star_profiles --workers 2          # apply (~52 min for 3,377)
 ```
 
-**Upstream data is sparse — do not expect a complete backfill.** This is the easiest call to get wrong: the script ran for seven minutes and several hundred requests without filling a single actor, which looks like a hang or a write failure. It was neither — the upstream simply has nothing.
+Do not exceed 2 workers: at 4+ the site silently drops connections and every request waits out the 120 s timeout, so the job looks idle at 0.3 s of CPU per 8 minutes.
 
-A random sample of 40 actors needing data: **only 4 (10%) gained anything, and more than half returned 26 all-empty fields**. Among the 3,767 new-site actors, `birthday` exists upstream for roughly 24%, and 889 are already filled — that is the ceiling. The actor page for 美園和花 is the canonical example: `birthday`, `hometown_ja` and `hobby_ja` are empty strings and `size` has only `B/C/W/H` with no `T`. The missing fields on that page were never scraped because **they do not exist upstream**.
+**Upstream data is sparse — but do not let the first 1,400 rows fool you.** This is the easiest call to get wrong. Once the script was running, **the first 1,400 actors gained nothing at all**, which looks exactly like a hang or a failed write. It was neither.
 
-Two engineering consequences: (1) **count progress by "checked", not by "filled"** — at a 10% hit rate dozens of requests fill nobody, so a `filled`-only log line reads as a hang; the script reports `已查 X/Y` every 100. (2) **Sample randomly before committing to a low-hit-rate batch job** — taking the first N rows in `code_36` order is heavily biased, because the rows that sort first are the ones crawled page-by-page years ago and already have measurements.
+A random sample of 40 actors showed only 4 (10%) gaining anything, with more than half returning 26 all-empty fields — so the next attempt ran the full set in order, and the front half was still zero until roughly row 1,400. **Full run over 3,377 actors:**
+
+| Field | Before | After | Delta |
+|---|---|---|---|
+| `star_birthday` | 960 | 1,053 | +93 |
+| `star_age` | 786 | 1,053 | +267 |
+| `star_height` | 1,414 | 1,540 | +126 |
+| `star_cupsize` | 1,421 | 1,544 | +123 |
+| `star_bust` | 1,308 | 1,720 | +412 |
+| `star_waist` | 1,305 | 1,714 | +409 |
+| `star_hip` | 1,302 | 1,709 | +407 |
+| `hometown` | 620 | 833 | +213 |
+| `hobby` | 807 | 1,067 | +260 |
+
+433 actors were filled, a ~13% hit rate overall. The remaining 2,937 genuinely have nothing upstream: the 7 that failed at the end were retried individually and every one came back with "no new data".
+
+Why the front is dead: `todo` is ordered by `code_36`, and **the rows that sort first are the ones crawled page-by-page years ago**, already holding the exact measurements the API returns — so there is nothing to apply. All the yield is in the back half.
+
+Two engineering consequences: (1) **count progress by "checked", not by "filled"** — a 13% hit rate with the first 40% at zero means a `filled`-only log line reads as a hang; the script reports `已查 X/Y` every 100. (2) **Abandoning a batch job midway can produce the opposite conclusion.** I was one step from killing this at "700 checked, 0 filled", but that was an artifact of mixing sampling methods (random 10%) with iteration order (front 0%). Judge a low-hit-rate job by **stratified sampling** — 20 from the front, 20 from the middle, 20 from the tail — not by the running total.
+
+One more fact: `birthday` is only available upstream for 1,053 of the 3,767 new-site actors (~26%), and **that is the ceiling**. For 美園和花 (`kmoeyek`), `birthday`, `hometown_ja` and `hobby_ja` are empty strings and `size` has only `B/C/W/H` with no `T` — the fields missing from that page were never scraped because **they do not exist upstream**.
 
 **Two dead ends.** The actor HTML page is gone: after the SPA rewrite, `GET /cn/actresses/<id>` returns a 1,383-byte shell with no server-rendered profile, so only the JSON API works. JavBus looked promising — 3,941 actors are linked via `avbook_star.javbus_star_id` and `avbook_javbus_star` has `birthday` / `height` / `hometown` columns — but **every one of those columns is NULL**: the old crawler only ever parsed the actress list page (`.avatar-box`) and the detail selector `.info p` never matched. The detail pages sit behind an age-verification form (`getverifycode` / `checkform`), so plain httpx gets a 21 KB "Age Verification JavBus" page back, and FlareSolverr costs ~40 s per page — two days for 3,941 actors. Shelved.
 
