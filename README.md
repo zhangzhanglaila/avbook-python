@@ -123,6 +123,8 @@ CREATE DATABASE avbook DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 mysql -uroot -p avbook < sql/avbook.sql
 ```
 
+快照里 `CREATE DATABASE` / `USE` 被注释掉了（为了能放进 `docker-entrypoint-initdb.d` 自动初始化），所以手动执行必须带库名。要更新这份快照用 `python -m scripts.db_dump --update-init`，**它故意不自动 git commit**——这份文件有 30+ MB，历史上曾因自动提交把 `.git` 撑到 400+ MB，是否提交自己决定。
+
 复制配置：
 
 ```bash
@@ -312,7 +314,7 @@ docker exec avb_web python /app/scripts/refresh_star_counts.py
 两个坑：
 
 - **`size` 是单字母键的嵌套对象**，写成 `{'T':'164','B':'84','C':'C','W':'56','H':'85'}`，空的时候是 `[]` 或 `{}`。`T` 最容易被当成「体重」，实际是身長；体重另有顶层 `weight` 字段，但那个值很脏（椿りか 返回 32），**不要采信**。
-- **旧站 16 位 hex id 查不到。** 拿 `0021d705bd7f59e1` 去调 `getStar` 返回的是空对象（0 个字段），只有 7 位 base36 能查。库里 5,537 位演员有 1,770 位是旧 id，直接跳过，别浪费请求。
+- **旧站 16 位 hex id 查不到。** 拿 `0021d705bd7f59e1` 去调 `getStar` 返回的是空对象（0 个字段），只有 7 位 base36 能查。库里 5,542 位演员有 1,775 位是旧 id，直接跳过，别浪费请求。
 
 跑批：`scripts/refresh_star_profiles.py`，只补空字段、不覆盖已有值。
 
@@ -360,6 +362,44 @@ docker exec avb_web python -m scripts.refresh_star_profiles --workers 2
 
 - **演员 HTML 页**：站点改成 SPA 后 `GET /cn/actresses/<id>` 只返回 1,383 字节的空壳，服务端不再渲染资料，HTML 路径已死，只能走 JSON 接口。
 - **JavBus 演员页**：`avbook_star.javbus_star_id` 关联了 3,941 位，`avbook_javbus_star` 表也有 4,957 行，表结构里 `birthday` / `height` / `hometown` 都在——但**这些列全是 NULL**。当年只解析了女优列表页（`.avatar-box`），详情页的 `.info p` 选择器一直没匹配上，等于白抓。而 JavBus 详情页有年龄验证表单（`getverifycode` / `checkform`），直连 httpx 拿回的是 21 KB 的 “Age Verification JavBus” 页，走 FlareSolverr 每页约 40 秒——3,941 位要跑两天，不划算，暂时放弃。
+
+### 按番号补抓影片（JavBus 路径）
+
+个人记录清单里出现过的片库里没有时，用 `scripts/crawl_by_code.py` 按番号精确补。
+AVMOO 侧按番号查片是死路：`getMovie` 只认站内 movieId，`getFilterMovies` 只认
+star/genre 这类已知 key，没有按番号搜索的公开接口（首屏 HTML 是 SPA 空壳，
+webpack 分块的静态路径也是 404 兜底，挖不到搜索端点）。JavBus 的详情页 URL
+就是番号本身，抓回来的字段够写主表：标题、发行日期、时长、片商、发行商、
+系列、类别、演员、封面、磁力。
+
+```bash
+# 只看解析结果，不写库
+docker exec -w /app -e PYTHONPATH=/app avb_web python -m scripts.crawl_by_code DCV-243 PPPD-987 --dry-run
+
+# 正式入库（写 avbook_movie、补演员表、存磁力、同步 HD/字幕标记）
+docker exec -w /app -e PYTHONPATH=/app avb_web python -m scripts.crawl_by_code DCV-243 PPPD-987
+```
+
+三个实测教训：
+
+1. **连着打 5 个左右就被 Cloudflare 拒**，返回 6KB 的 `Access denied` 页。脚本里
+   有 4s/8s 退避重试 + 番号间 2s 间隔；仍被拒就隔几分钟单独重跑——新开浏览器
+   实例等于换 CF 会话。
+2. **番号可能本身写错。** 清单里的 MGNS-017 在 JavBus 上是 404，真实番号是
+   MNGS-017（字母顺序写反）。`import_favorite_movies.py` 里有 `CODE_FIX` 表处理
+   这类笔误，不动用户的原始记录。
+3. **JavBus 的封面文件名不是 DMM content id**（`a3b6` 这种是它自己的哈希），所以
+   补抓进来的片 `movie_pic_cover` 是伪 cid，按 `digital/video/<cid>/<cid>jp-N.jpg`
+   拼的样例图地址全是 404，样例图要单独想办法。解法分三层：
+   - 商业片按「厂牌小写 + 番号补零」就能猜中真 cid：PPPD-987 -> `pppd00987`、
+     HOIZ-016 -> `hoiz00016`。把 `movie_pic_cover` 换成真实路径后再定点下样例图
+     （`Mirror._mirror_one_samples`）
+   - JavBus 详情页购买区的 DMM 外链带真 cid：HMDSX-019 -> `h_1472hmdsx00019`
+   - 配信限定片（DCV-243、FCT-186、RCON-049）DMM 侧只有占位图，JavBus 页面也
+     没有预览图区，暂无来源
+   验证时 `_fetch` 必须传 `fallback_cover=False`，否则拿到的是封面兜底图，会把
+   「没有样例图」误判成「有」。另外 DMM 占位图有 4 种尺寸（19378 / 2732 / 3424
+   / **2918**），`_fetch` 只认前 3 种，`digital/tv/` 下扫到的 2918B「封面」是假信号。
 
 ### 封面 / 样例图 / 头像本地化
 
@@ -585,6 +625,10 @@ avbook-python/
 │   └── models.py              # SQLAlchemy 模型
 ├── scripts/                   # 运维脚本
 │   ├── import_javbus.py       # 从 JavBus 增量导入
+│   ├── crawl_by_code.py       # 按番号精确补抓（JavBus 数据源）
+│   ├── import_favorite_actresses.py # 个人记录文档 -> 演员收藏夹
+│   ├── import_favorite_movies.py    # 个人记录文档 -> 影片收藏夹
+│   ├── refresh_star_profiles.py     # 补齐演员资料（生日/三围/出生地/爱好）
 │   ├── mirror_images.py       # 图片本地化镜像
 │   ├── run_stars_via_api.py   # 走接口批量补全演员作品
 │   ├── merge_star_duplicates.py # 合并新旧站 id 造成的同名演员
@@ -737,6 +781,8 @@ Import an existing backup:
 ```bash
 mysql -uroot -p avbook < sql/avbook.sql
 ```
+
+`CREATE DATABASE` / `USE` are commented out in the snapshot (so it can also run via `docker-entrypoint-initdb.d`), which is why the database name is passed explicitly above. To regenerate the snapshot run `python -m scripts.db_dump --update-init` — it deliberately does not auto-commit: the file is 30+ MB and auto-committing snapshots once blew `.git` up past 400 MB.
 
 Copy the environment file:
 
@@ -893,7 +939,7 @@ page.on("request", lambda r: print(r.url, r.post_data) if "api" in r.url else No
 | `hometown_ja` | `hometown` | hometown |
 | `hobby_ja` | `hobby` | hobbies |
 
-Two traps: `size` is a **nested object with single-letter keys** (`{'T':'164','B':'84','C':'C','W':'56','H':'85'}`, `[]` or `{}` when unknown), and `T` is height — the top-level `weight` field looks tempting but is dirty (one actor returns 32) and should not be trusted. Also, **old-site 16-hex ids are not queryable**: `getStar` returns an empty object for `0021d705bd7f59e1`, only 7-char base36 works. 1,770 of 5,537 actors use old ids and must be skipped.
+Two traps: `size` is a **nested object with single-letter keys** (`{'T':'164','B':'84','C':'C','W':'56','H':'85'}`, `[]` or `{}` when unknown), and `T` is height — the top-level `weight` field looks tempting but is dirty (one actor returns 32) and should not be trusted. Also, **old-site 16-hex ids are not queryable**: `getStar` returns an empty object for `0021d705bd7f59e1`, only 7-char base36 works. 1,775 of 5,542 actors use old ids and must be skipped.
 
 Backfill script: `scripts/refresh_star_profiles.py` (fills only empty columns, never overwrites).
 
@@ -930,6 +976,25 @@ Two engineering consequences: (1) **count progress by "checked", not by "filled"
 One more fact: `birthday` is only available upstream for 1,053 of the 3,767 new-site actors (~26%), and **that is the ceiling**. For 美園和花 (`kmoeyek`), `birthday`, `hometown_ja` and `hobby_ja` are empty strings and `size` has only `B/C/W/H` with no `T` — the fields missing from that page were never scraped because **they do not exist upstream**.
 
 **Two dead ends.** The actor HTML page is gone: after the SPA rewrite, `GET /cn/actresses/<id>` returns a 1,383-byte shell with no server-rendered profile, so only the JSON API works. JavBus looked promising — 3,941 actors are linked via `avbook_star.javbus_star_id` and `avbook_javbus_star` has `birthday` / `height` / `hometown` columns — but **every one of those columns is NULL**: the old crawler only ever parsed the actress list page (`.avatar-box`) and the detail selector `.info p` never matched. The detail pages sit behind an age-verification form (`getverifycode` / `checkform`), so plain httpx gets a 21 KB "Age Verification JavBus" page back, and FlareSolverr costs ~40 s per page — two days for 3,941 actors. Shelved.
+
+### Backfilling Movies by Code (the JavBus Path)
+
+When the personal notes list mentions movies that are missing from the library, backfill them precisely with `scripts/crawl_by_code.py`. Searching AVMOO by code is a dead end: `getMovie` only accepts the site's internal `movieId`, `getFilterMovies` only accepts known keys like `star`/`genre`, and there is no public search-by-code endpoint (the landing page is an SPA shell and the webpack chunk paths are all 404 fallbacks). JavBus detail pages, on the other hand, are addressed by code itself and carry everything needed for the main table: title, release date, runtime, studio, label, series, genres, actors, cover, magnets.
+
+```bash
+docker exec -w /app -e PYTHONPATH=/app avb_web python -m scripts.crawl_by_code DCV-243 PPPD-987 --dry-run # preview
+docker exec -w /app -e PYTHONPATH=/app avb_web python -m scripts.crawl_by_code DCV-243 PPPD-987          # apply
+```
+
+Three lessons from the field:
+
+1. **About five requests in a row get you blocked by Cloudflare** — a 6 KB `Access denied` page. The script backs off 4 s/8 s and sleeps 2 s between codes; if still blocked, wait a few minutes and rerun the stragglers — a fresh browser instance means a fresh CF session.
+2. **The code itself may be wrong.** `MGNS-017` in the notes is a 404 on JavBus; the real code is `MNGS-017` (letters transposed). `import_favorite_movies.py` has a `CODE_FIX` table for this, leaving the user's notes untouched.
+3. **JavBus cover filenames are not DMM content ids** (`a3b6` and friends are its own hashes), so movies imported this way carry a pseudo-cid in `movie_pic_cover`, and sample URLs built as `digital/video/<cid>/<cid>jp-N.jpg` all 404. Samples need their own plan:
+   - Commercial titles yield their real cid by the "lowercase label + zero-padded number" rule: PPPD-987 -> `pppd00987`, HOIZ-016 -> `hoiz00016`. Replace `movie_pic_cover` with the real path, then fetch samples directly (`Mirror._mirror_one_samples`).
+   - The DMM purchase links on the JavBus detail page carry the real cid: HMDSX-019 -> `h_1472hmdsx00019`.
+   - Streaming-only titles (DCV-243, FCT-186, RCON-049) have placeholder-only responses from DMM and no preview section on JavBus — no source, shelved.
+   When verifying, pass `fallback_cover=False` to `_fetch`, or the cover fallback will make "no samples" look like "samples exist". Also note DMM has a 4th placeholder size (19378 / 2732 / 3424 / **2918**); `_fetch` only knows the first three, so a 2918 B "cover" under `digital/tv/` is a false positive.
 
 ### Image Localization (Covers, Samples, Portraits)
 
@@ -1147,6 +1212,10 @@ avbook-python/
 │   └── models.py              # SQLAlchemy models
 ├── scripts/                   # Operational scripts
 │   ├── import_javbus.py       # Incremental import from JavBus
+│   ├── crawl_by_code.py       # Precise backfill by movie code (JavBus source)
+│   ├── import_favorite_actresses.py # Personal notes file -> actress favorites
+│   ├── import_favorite_movies.py    # Personal notes file -> movie favorites
+│   ├── refresh_star_profiles.py     # Fill in actor profiles (birthday/measurements/hometown/hobby)
 │   ├── mirror_images.py       # Mirror images to local disk
 │   ├── run_stars_via_api.py   # Batch actor backfill via JSON API
 │   ├── merge_star_duplicates.py # Merge duplicate actors (new/old site IDs)
