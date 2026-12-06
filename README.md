@@ -297,6 +297,54 @@ docker exec avb_web python /app/scripts/refresh_star_counts.py
 
 站内 id 怎么拿：优先用库里的 `avbook_star.code_36`（7 位 base36）；拿不到就拿一部已知番号反查——番号 → `avbook_movie.JAV_Idols` → 演员。比按中文译名搜索可靠，因为站内是日文名（椿里香 / 椿りか、紫堂留衣 / 紫堂るい）。
 
+#### 演员资料字段（生日 / 三围 / 出生地 / 爱好）
+
+`getStar` 返回 26 个字段，能落到 `avbook_star` 的只有这几组：
+
+| 接口字段 | 库字段 | 说明 |
+|---|---|---|
+| `birthday` | `star_birthday` | `YYYY-MM-DD`，**接口没有 age，年龄按生日现算周岁** |
+| `size.T` | `star_height` | 身長（身高），不是体重 |
+| `size.B` / `size.C` / `size.W` / `size.H` | `star_bust` / `star_cupsize` / `star_waist` / `star_hip` | 胸围 / 罩杯 / 腰围 / 臀围 |
+| `hometown_ja` | `hometown` | 出生地 |
+| `hobby_ja` | `hobby` | 爱好 |
+
+两个坑：
+
+- **`size` 是单字母键的嵌套对象**，写成 `{'T':'164','B':'84','C':'C','W':'56','H':'85'}`，空的时候是 `[]` 或 `{}`。`T` 最容易被当成「体重」，实际是身長；体重另有顶层 `weight` 字段，但那个值很脏（椿りか 返回 32），**不要采信**。
+- **旧站 16 位 hex id 查不到。** 拿 `0021d705bd7f59e1` 去调 `getStar` 返回的是空对象（0 个字段），只有 7 位 base36 能查。库里 5,537 位演员有 1,770 位是旧 id，直接跳过，别浪费请求。
+
+跑批：`scripts/refresh_star_profiles.py`，只补空字段、不覆盖已有值。
+
+```bash
+# 看接口到底返回哪些字段（不认识新字段时靠这个重定映射）
+docker exec avb_web python -m scripts.refresh_star_profiles --probe kmoeyek
+
+# 看会补哪些人、补成什么，不写库
+docker exec avb_web python -m scripts.refresh_star_profiles --dry-run --limit 20
+
+# 正式补
+docker exec avb_web python -m scripts.refresh_star_profiles --workers 5
+```
+
+#### 上游资料本身就稀疏，别指望补齐
+
+这是最容易误判的一次：脚本跑了 7 分钟、几百次请求，一位都没补上，看起来像卡死或写库失败。实际是**上游真的没有数据**。
+
+随机抽 40 位待补演员实测：**只有 4 位（10%）能补到东西，一半以上返回的 26 个字段全是空**。具体到 3,767 位新站演员，`birthday` 上游只有约 24% 的人有，而库里已经填了 889 位——**基本就是上游天花板，再怎么跑也涨不上去**。
+
+美園和花（`kmoeyek`）是最典型的例子：接口 26 个字段里 `birthday` / `hometown_ja` / `hobby_ja` 全是空字符串，`size` 只有 `B/C/W/H` 没有 `T`。也就是说她详情页缺的生日、身高、出生地、爱好，**不是没爬到，是上游就没有**。
+
+由此有两条工程结论：
+
+1. **进度要按「已查」算，不能按「已补」算。** 命中率 10% 意味着几十次请求补不到一位，只打「已补 N 位」会让人以为进程挂了。脚本里 `done` 计数器每 100 位报一次「已查 X/Y」。
+2. **命中率低的批量任务，先随机抽样估命中率再决定跑不跑。** 按 `code_36` 顺序取前 N 位会严重偏乐观/偏悲观——库里排序靠前的恰是早年逐页抓过详情的人，三围都是现成的，命中率接近 0；随机抽样才准。
+
+#### 试过但走不通的两条路
+
+- **演员 HTML 页**：站点改成 SPA 后 `GET /cn/actresses/<id>` 只返回 1,383 字节的空壳，服务端不再渲染资料，HTML 路径已死，只能走 JSON 接口。
+- **JavBus 演员页**：`avbook_star.javbus_star_id` 关联了 3,941 位，`avbook_javbus_star` 表也有 4,957 行，表结构里 `birthday` / `height` / `hometown` 都在——但**这些列全是 NULL**。当年只解析了女优列表页（`.avatar-box`），详情页的 `.info p` 选择器一直没匹配上，等于白抓。而 JavBus 详情页有年龄验证表单（`getverifycode` / `checkform`），直连 httpx 拿回的是 21 KB 的 “Age Verification JavBus” 页，走 FlareSolverr 每页约 40 秒——3,941 位要跑两天，不划算，暂时放弃。
+
 ### 封面 / 样例图 / 头像本地化
 
 三类图片都从源站搬到本地（`app/static/local/`），页面只读本地文件，源站挂掉不影响浏览。搬运脚本是 `scripts/mirror_images.py`。
@@ -818,6 +866,34 @@ page.on("request", lambda r: print(r.url, r.post_data) if "api" in r.url else No
 5. **Dedupe on the movie code, and merge multi-value fields.** API titles carry no code prefix and `code_36` is the new-site ID, so matching on code or title alone re-inserts existing movies. Use `dedup.find_existing_multi`: `code_36` → `censored_id` → `movie_title`. On a match, `JAV_Idols` / `Genre` must be **unioned**, not skipped, or a movie first imported by actor A never gets linked to actor B.
 
 **Do not compare `movieCount` directly.** It counts site entries, and the site splits one movie into several (AI remasters, different quality tiers, split compilations). For one actor, 1,185 official entries mapped to only 930 distinct movies, with 237 movies referenced by multiple entries. A library count slightly below `movieCount` is expected and does not mean data is missing.
+
+**Actor profile fields (birthday, measurements, hometown, hobbies).** `getStar` returns 26 fields; only these map onto `avbook_star`:
+
+| API field | DB column | Note |
+|---|---|---|
+| `birthday` | `star_birthday` | `YYYY-MM-DD`; **there is no `age` field — age is computed from the birthday** |
+| `size.T` | `star_height` | height (身長), not weight |
+| `size.B` / `size.C` / `size.W` / `size.H` | `star_bust` / `star_cupsize` / `star_waist` / `star_hip` | bust / cup / waist / hip |
+| `hometown_ja` | `hometown` | hometown |
+| `hobby_ja` | `hobby` | hobbies |
+
+Two traps: `size` is a **nested object with single-letter keys** (`{'T':'164','B':'84','C':'C','W':'56','H':'85'}`, `[]` or `{}` when unknown), and `T` is height — the top-level `weight` field looks tempting but is dirty (one actor returns 32) and should not be trusted. Also, **old-site 16-hex ids are not queryable**: `getStar` returns an empty object for `0021d705bd7f59e1`, only 7-char base36 works. 1,770 of 5,537 actors use old ids and must be skipped.
+
+Backfill script: `scripts/refresh_star_profiles.py` (fills only empty columns, never overwrites).
+
+```bash
+docker exec avb_web python -m scripts.refresh_star_profiles --probe kmoeyek      # dump raw fields
+docker exec avb_web python -m scripts.refresh_star_profiles --dry-run --limit 20 # preview
+docker exec avb_web python -m scripts.refresh_star_profiles --workers 5          # apply
+```
+
+**Upstream data is sparse — do not expect a complete backfill.** This is the easiest call to get wrong: the script ran for seven minutes and several hundred requests without filling a single actor, which looks like a hang or a write failure. It was neither — the upstream simply has nothing.
+
+A random sample of 40 actors needing data: **only 4 (10%) gained anything, and more than half returned 26 all-empty fields**. Among the 3,767 new-site actors, `birthday` exists upstream for roughly 24%, and 889 are already filled — that is the ceiling. The actor page for 美園和花 is the canonical example: `birthday`, `hometown_ja` and `hobby_ja` are empty strings and `size` has only `B/C/W/H` with no `T`. The missing fields on that page were never scraped because **they do not exist upstream**.
+
+Two engineering consequences: (1) **count progress by "checked", not by "filled"** — at a 10% hit rate dozens of requests fill nobody, so a `filled`-only log line reads as a hang; the script reports `已查 X/Y` every 100. (2) **Sample randomly before committing to a low-hit-rate batch job** — taking the first N rows in `code_36` order is heavily biased, because the rows that sort first are the ones crawled page-by-page years ago and already have measurements.
+
+**Two dead ends.** The actor HTML page is gone: after the SPA rewrite, `GET /cn/actresses/<id>` returns a 1,383-byte shell with no server-rendered profile, so only the JSON API works. JavBus looked promising — 3,941 actors are linked via `avbook_star.javbus_star_id` and `avbook_javbus_star` has `birthday` / `height` / `hometown` columns — but **every one of those columns is NULL**: the old crawler only ever parsed the actress list page (`.avatar-box`) and the detail selector `.info p` never matched. The detail pages sit behind an age-verification form (`getverifycode` / `checkform`), so plain httpx gets a 21 KB "Age Verification JavBus" page back, and FlareSolverr costs ~40 s per page — two days for 3,941 actors. Shelved.
 
 ### Image Localization (Covers, Samples, Portraits)
 
