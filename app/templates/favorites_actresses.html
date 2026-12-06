@@ -1,0 +1,50 @@
+{% extends "layout.html" %}
+{% block title %}我喜欢的演员{% endblock %}
+
+{% block content %}
+<link rel="stylesheet" type="text/css" href="/static/avbook/main.css">
+
+<div class="container" style="padding-top: 10px;">
+    <h3 style="margin-bottom: 15px;">
+        <a href="/favorites" class="btn btn-sm btn-default" style="margin-right: 8px;">
+            <span class="glyphicon glyphicon-arrow-left"></span> 收藏夹
+        </a>
+        我喜欢的演员
+        <small>
+            {% for cat in categories %}{{ cat.name }}{% if not loop.last %} · {% endif %}{% endfor %}
+            · {{ actresses|length }} 位
+        </small>
+    </h3>
+
+    {% if actresses %}
+    <div style="background:#f5f5f5; border-radius:8px; padding:15px;">
+        <div class="row" style="margin:0 -10px;">
+            {% for star in actresses %}
+            <div class="col-xs-6 col-md-4 col-lg-3" style="padding:0 10px; margin-bottom:20px;">
+                <a href="/censored?st={{ star.code_36 }}" style="display:flex; align-items:center; padding:12px; background:#fff; border-radius:8px; text-decoration:none; color:inherit; box-shadow:0 1px 2px rgba(0,0,0,0.08);">
+                    <div style="width:72px; height:72px; border-radius:50%; overflow:hidden; flex-shrink:0; background:#e0e0e0;">
+                        <img src="{{ star | star_img }}"
+                             style="width:100%; height:100%; object-fit:cover;"
+                             onerror="this.src='/static/avbook/nowprinting.gif'">
+                    </div>
+                    <div style="margin-left:12px; flex:1; min-width:0; overflow:hidden;">
+                        <div style="font-size:14px; font-weight:600; color:#333; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">{{ star.star_name }}</div>
+                        <div style="font-size:12px; color:#888; margin-top:3px;">
+                            {% if star.movie_count and star.movie_count > 0 %}{{ star.movie_count }} 部{% endif %}
+                            {% if star.star_birthday %} · {{ star.star_age }}岁{% endif %}
+                            {% if star.star_height %} · {{ star.star_height }}cm{% endif %}
+                            {% if star.star_cupsize %} · {{ star.star_cupsize }}cup{% endif %}
+                        </div>
+                    </div>
+                </a>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+    {% else %}
+    <div class="text-center" style="padding: 50px; color: #999;">
+        还没有收藏的演员。在演员详情页名字右边点「☆ 加入收藏夹」即可。
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

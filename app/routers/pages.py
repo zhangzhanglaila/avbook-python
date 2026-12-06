@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Request, Depends, Query
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 from sqlalchemy import func
@@ -399,22 +399,22 @@ async def favorites_page(
     db: Session = Depends(get_db),
     cat_id: int = Query(0, alias="cat"),
 ):
-    categories = db.query(FavoriteCategory).order_by(FavoriteCategory.sort_order, FavoriteCategory.id).all()
+    # 收藏夹这里只放影片分类。演员收藏是另一套东西：加进去的是演员不是影片，
+    # 页面也是头像卡不是封面墙，混在同一排 tab 里会让人以为三者同级，
+    # 所以它单独走 /favorites/actresses。
+    categories = (db.query(FavoriteCategory)
+                  .filter(FavoriteCategory.kind == "movie")
+                  .order_by(FavoriteCategory.sort_order, FavoriteCategory.id)
+                  .all())
 
     movies = []
-    actresses = []
     current_cat = None
     if cat_id:
         current_cat = db.query(FavoriteCategory).filter(FavoriteCategory.id == cat_id).first()
         if current_cat and current_cat.kind == "actress":
-            star_ids = [fa.star_id for fa in db.query(FavoriteActress)
-                        .filter(FavoriteActress.category_id == cat_id).all()]
-            if star_ids:
-                actresses = (db.query(Star)
-                             .filter(Star.code_36.in_(star_ids))
-                             .order_by(Star.movie_count.desc())
-                             .all())
-        elif current_cat:
+            # 旧地址 /favorites?cat=3，转到演员收藏自己的页面
+            return RedirectResponse("/favorites/actresses", status_code=307)
+        if current_cat:
             fm_list = db.query(FavoriteMovie).filter(FavoriteMovie.category_id == cat_id).all()
             codes = [fm.code_36 for fm in fm_list]
             if codes:
@@ -430,22 +430,48 @@ async def favorites_page(
         else:
             movies = db.query(Movie).filter(Movie.favorite >= 6).order_by(Movie.favorite.desc()).all()
 
-    # 每个分类的数量：影片分类数影片，演员分类数演员
     cat_counts = {}
     for cat in categories:
-        if cat.kind == "actress":
-            cat_counts[cat.id] = db.query(FavoriteActress).filter(
-                FavoriteActress.category_id == cat.id).count()
-        else:
-            cat_counts[cat.id] = db.query(FavoriteMovie).filter(
-                FavoriteMovie.category_id == cat.id).count()
+        cat_counts[cat.id] = db.query(FavoriteMovie).filter(
+            FavoriteMovie.category_id == cat.id).count()
 
     return templates.TemplateResponse("favorites.html", {
         "request": request,
         "categories": categories,
         "cat_counts": cat_counts,
         "movies": movies,
-        "actresses": actresses,
         "current_cat": current_cat,
         "cat_id": cat_id,
+        # 演员收藏不在这页展示，只在标题右边给个入口
+        "actress_total": db.query(FavoriteActress).count(),
+    })
+
+
+@router.get("/favorites/actresses", response_class=HTMLResponse)
+async def favorite_actresses_page(request: Request, db: Session = Depends(get_db)):
+    """「我喜欢的演员」——收藏夹里的演员部分，独立地址。
+
+    和影片分类不是一回事：数据在 avbook_favorite_actress（主键是 star_id），
+    加人是靠演员详情页那颗按钮，所以页面单独一版。
+    """
+    cats = (db.query(FavoriteCategory)
+            .filter(FavoriteCategory.kind == "actress")
+            .order_by(FavoriteCategory.sort_order, FavoriteCategory.id)
+            .all())
+    star_ids: list[str] = []
+    if cats:
+        star_ids = [fa.star_id for fa in db.query(FavoriteActress)
+                    .filter(FavoriteActress.category_id.in_([c.id for c in cats])).all()]
+
+    actresses = []
+    if star_ids:
+        actresses = (db.query(Star)
+                     .filter(Star.code_36.in_(star_ids))
+                     .order_by(Star.movie_count.desc())
+                     .all())
+
+    return templates.TemplateResponse("favorites_actresses.html", {
+        "request": request,
+        "actresses": actresses,
+        "categories": cats,
     })
