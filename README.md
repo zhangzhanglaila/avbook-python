@@ -77,7 +77,16 @@ cp .env.example .env
 docker compose up -d
 ```
 
-首次启动会通过 `sql/avbook.sql` 初始化数据库，通常需要 1-2 分钟。Web 入口：
+克隆下来的仓库**不含数据库快照**（历史里背过 1 GB 的 SQL，已清掉），
+所以首次启动是空库。三种初始化方式任选其一：
+
+1. 从 [Releases](https://github.com/zhangzhanglaila/avbook-python/releases) 下载
+   带 `mysql_data/` 的完整包（免初始化）
+2. 把维护者提供的 `avbook-init.sql` 放进 `sql/` 目录，compose 会自动导入
+   （首次启动 1-2 分钟）
+3. 直接启动空库，跑爬虫自己灌数据
+
+Web 入口：
 
 ```text
 http://localhost:8000
@@ -134,10 +143,10 @@ CREATE DATABASE avbook DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 导入已有数据库备份：
 
 ```bash
-mysql -uroot -p avbook < sql/avbook.sql
+mysql -uroot -p avbook < backups/avbook-init.sql
 ```
 
-快照里 `CREATE DATABASE` / `USE` 被注释掉了（为了能放进 `docker-entrypoint-initdb.d` 自动初始化），所以手动执行必须带库名。要更新这份快照用 `python -m scripts.db_dump --update-init`，**它故意不自动 git commit**——这份文件有 30+ MB，历史上曾因自动提交把 `.git` 撑到 400+ MB，是否提交自己决定。
+快照里 `CREATE DATABASE` / `USE` 被注释掉了（为了能放进 `docker-entrypoint-initdb.d` 自动初始化），所以手动执行必须带库名。快照文件 **不在 git 里**——46 个历史快照加 avmoo_data.sql 一共 1 GB，2026-12-06 用 filter-repo 从全部历史清除后 `.git` 从 79 MB 降到 6 MB；现在快照只落在 `backups/avbook-init.sql`（gitignore 覆盖），更新用 `python -m scripts.db_dump --update-init`，给别人走 Release 包或直接拷文件。
 
 复制配置：
 
@@ -652,8 +661,9 @@ avbook-python/
 │   ├── crawl_and_backup.py    # 抓取 + 备份一体化
 │   ├── bulk_catchup.py        # 批量补数据
 │   └── legacy/                # 一次性/历史脚本（保留备查，见其中 README）
-├── sql/                       # 建库与初始化数据
-│   └── avbook.sql             # 初始化快照（compose 首次启动时导入）
+├── sql/                       # 建库与迁移（migrations 入库）
+│   └── （快照不入库：compose 把整个 sql/ 挂进 docker-entrypoint-initdb.d，
+│       放一份 avbook-init.sql 进去首次启动就会自动导入）
 ├── backups/                   # 数据库导出（新增的不入库，见其中 README）
 ├── docs/screenshots/          # 文档用截图
 ├── logs/                      # 运行日志
@@ -752,7 +762,17 @@ cp .env.example .env
 docker compose up -d
 ```
 
-The first startup imports `sql/avbook.sql` automatically and usually takes 1-2 minutes. Open:
+Cloned repositories **do not contain the database snapshot** (1 GB of SQL used to sit in
+this repo's history and has been stripped), so the first start gives you an empty database.
+Pick one of three ways to initialize:
+
+1. Download the full bundle with `mysql_data/` from
+   [Releases](https://github.com/zhangzhanglaila/avbook-python/releases) (no init needed)
+2. Drop the maintainer-provided `avbook-init.sql` into `sql/` — compose imports it
+   automatically on first start (1-2 minutes)
+3. Start empty and let the crawlers fill it
+
+Open:
 
 ```text
 http://localhost:8000
@@ -811,10 +831,10 @@ CREATE DATABASE avbook DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 Import an existing backup:
 
 ```bash
-mysql -uroot -p avbook < sql/avbook.sql
+mysql -uroot -p avbook < backups/avbook-init.sql
 ```
 
-`CREATE DATABASE` / `USE` are commented out in the snapshot (so it can also run via `docker-entrypoint-initdb.d`), which is why the database name is passed explicitly above. To regenerate the snapshot run `python -m scripts.db_dump --update-init` — it deliberately does not auto-commit: the file is 30+ MB and auto-committing snapshots once blew `.git` up past 400 MB.
+`CREATE DATABASE` / `USE` are commented out in the snapshot (so it can also run via `docker-entrypoint-initdb.d`), which is why the database name is passed explicitly above. The snapshot **is not in git** — 46 historical snapshots plus `avmoo_data.sql` added up to 1 GB; they were stripped from all history with filter-repo on 2026-12-06, shrinking `.git` from 79 MB to 6 MB. Snapshots now live only in `backups/avbook-init.sql` (git-ignored); regenerate with `python -m scripts.db_dump --update-init` and share them via Releases or a direct file copy.
 
 Copy the environment file:
 
@@ -1257,8 +1277,9 @@ avbook-python/
 │   ├── crawl_and_backup.py    # Crawl + backup pipeline
 │   ├── bulk_catchup.py        # Bulk data backfill
 │   └── legacy/                # One-off / historical scripts (see its README)
-├── sql/                       # Schema and initial data
-│   └── avbook.sql             # Initial snapshot (imported on first compose start)
+├── sql/                       # Schema and migrations (migrations are tracked)
+│   └── (snapshot is not tracked: compose mounts the whole sql/ dir into
+│       docker-entrypoint-initdb.d — drop an avbook-init.sql there for auto-import)
 ├── backups/                   # Database dumps (new files are git-ignored, see its README)
 ├── docs/screenshots/          # Documentation screenshots
 ├── logs/                      # Runtime logs

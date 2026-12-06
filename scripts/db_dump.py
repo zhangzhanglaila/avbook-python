@@ -5,7 +5,7 @@
 
 用法：
     python -m scripts.db_dump                  # 导出到 backups/avbook.sql
-    python -m scripts.db_dump --update-init    # 同时覆盖 sql/avbook.sql（不自动提交）
+    python -m scripts.db_dump --update-init    # 覆盖 backups/avbook-init.sql（快照不进 git）
 """
 
 import argparse
@@ -14,7 +14,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 BACKUP_DIR = ROOT / "backups"
-INIT_SQL = ROOT / "sql" / "avbook.sql"
+# 初始化快照不进 git（历史里背过 1GB 的 SQL，filter-repo 清过一次），只落 backups/
+INIT_SQL = BACKUP_DIR / "avbook-init.sql"
 CONTAINER = "avbook-python-mysql-1"
 
 
@@ -48,12 +49,12 @@ def backup_to(directory: Path = BACKUP_DIR, name: str = "avbook.sql") -> Path:
 
 
 def backup_init_snapshot() -> Path:
-    """导出并覆盖 sql/avbook.sql（初始化快照）。
+    """导出并覆盖 backups/avbook-init.sql（初始化快照）。
 
-    注意：这里**故意不自动 git commit**。
-    sql/avbook.sql 是一份 20+ MB 的全量 dump，历史上因为每次导出都自动
-    提交，47 次快照把 .git 撑到了 400+ MB。需要更新快照时自己决定是否
-    `git add sql/avbook.sql`，别让自动化替你做这个决定。
+    快照**不进 git**：历史里 46 个 avbook.sql + avmoo_data.sql 一共背了
+    1 GB，2026-12-06 用 filter-repo 清过一次才把 .git 从 79 MB 降到 6 MB。
+    所以这里只写 backups/（gitignore 覆盖），要给别人就用 Release 包或
+    直接拷这个文件，别再把它 git add 回去。
     """
     path = save_dump(dump_database(), INIT_SQL)
     print(f"已覆盖初始化快照: {path.relative_to(ROOT)}"
